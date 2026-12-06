@@ -9,7 +9,7 @@ import { fetchMe } from './features/auth/authSlice.js';
 import Goals from './pages/Goals.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
-import ReportsPage from './pages/ReportsPage.jsx';
+import Reports from './pages/Reports.jsx';
 import Timetable from './pages/Timetable.jsx';
 import Todos from './pages/Todos.jsx';
 import Today from './pages/Today.jsx';
@@ -59,7 +59,7 @@ export default function App() {
           <Route path="timetable" element={<Timetable />} />
           <Route path="todos" element={<Todos />} />
           <Route path="goals" element={<Goals />} />
-          <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports" element={<Reports />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
