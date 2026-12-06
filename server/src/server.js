@@ -7,6 +7,7 @@ import blockRoutes from './routes/blockRoutes.js';
 import goalRoutes from './routes/goalRoutes.js';
 import logRoutes from './routes/logRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
+import statsRoutes from './routes/statsRoutes.js';
 import todoRoutes from './routes/todoRoutes.js';
 
 const app = express();
@@ -25,6 +26,7 @@ app.use('/api/logs', logRoutes);
 app.use('/api/todos', todoRoutes);
 app.use('/api/goals', goalRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/stats', statsRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
