@@ -3,6 +3,11 @@ import cors from 'cors';
 import express from 'express';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
+import blockRoutes from './routes/blockRoutes.js';
+import goalRoutes from './routes/goalRoutes.js';
+import logRoutes from './routes/logRoutes.js';
+import reviewRoutes from './routes/reviewRoutes.js';
+import todoRoutes from './routes/todoRoutes.js';
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -15,6 +20,11 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/blocks', blockRoutes);
+app.use('/api/logs', logRoutes);
+app.use('/api/todos', todoRoutes);
+app.use('/api/goals', goalRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
