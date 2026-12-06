@@ -11,7 +11,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import Timetable from './pages/Timetable.jsx';
-import TodosPage from './pages/TodosPage.jsx';
+import Todos from './pages/Todos.jsx';
 import Today from './pages/Today.jsx';
 
 export default function App() {
@@ -57,7 +57,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Today />} />
           <Route path="timetable" element={<Timetable />} />
-          <Route path="todos" element={<TodosPage />} />
+          <Route path="todos" element={<Todos />} />
           <Route path="goals" element={<GoalsPage />} />
           <Route path="reports" element={<ReportsPage />} />
         </Route>

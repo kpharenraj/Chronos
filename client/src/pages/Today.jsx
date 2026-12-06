@@ -5,12 +5,14 @@ import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined';
 import dayjs from 'dayjs';
 import { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import {
   Alert,
   Box,
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   LinearProgress,
   Skeleton,
@@ -20,12 +22,18 @@ import {
 } from '@mui/material';
 import { fetchBlocks } from '../features/blocks/blocksSlice.js';
 import {
+  clearMutationError as clearTodoMutationError,
+  fetchTodos,
+  toggleTodo
+} from '../features/todos/todosSlice.js';
+import {
   clearMutationError,
   fetchLogs,
   setLog
 } from '../features/logs/logsSlice.js';
 import useNow from '../hooks/useNow.js';
 import { formatDuration, getBlockState, toMinutes } from '../utils/time.js';
+import { formatTodoDate, sortTodos } from '../utils/todos.js';
 
 function getStatusChip(state) {
   if (state === 'done') {
@@ -80,6 +88,12 @@ export default function Today() {
     mutationError,
     pendingByKey
   } = useSelector((state) => state.logs);
+  const {
+    items: todos,
+    loading: todosLoading,
+    mutationError: todoMutationError,
+    pendingById: pendingTodoById
+  } = useSelector((state) => state.todos);
   const today = now.format('YYYY-MM-DD');
   const weekday = now.day();
   const currentMinutes = now.hour() * 60 + now.minute() + now.second() / 60;
@@ -89,6 +103,10 @@ export default function Today() {
       .slice()
       .sort((left, right) => toMinutes(left.startTime) - toMinutes(right.startTime)),
     [allBlocks, weekday]
+  );
+  const topTodos = useMemo(
+    () => sortTodos(todos.filter((todo) => !todo.done)).slice(0, 3),
+    [todos]
   );
   const logsByBlock = useMemo(
     () => new Map(
@@ -103,6 +121,7 @@ export default function Today() {
     const date = dayjs().format('YYYY-MM-DD');
     dispatch(fetchBlocks());
     dispatch(fetchLogs({ from: date, to: date }));
+    dispatch(fetchTodos());
   }, [dispatch]);
 
   const doneCount = blocks.filter(
@@ -340,8 +359,62 @@ export default function Today() {
           >
             <Card variant="outlined">
               <CardContent>
-                <Typography variant="h6">Top todos</Typography>
-                <Typography color="text.secondary">Coming soon</Typography>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Typography variant="h6">Top todos</Typography>
+                  <Button component={Link} to="/todos" size="small">View all</Button>
+                </Stack>
+                {todosLoading ? (
+                  <Stack spacing={1} sx={{ mt: 1 }}>
+                    <Skeleton height={36} />
+                    <Skeleton height={36} />
+                    <Skeleton height={36} />
+                  </Stack>
+                ) : topTodos.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ mt: 1 }}>
+                    No pending todos
+                  </Typography>
+                ) : (
+                  <Stack spacing={0.5} sx={{ mt: 1 }}>
+                    {topTodos.map((todo) => (
+                      <Stack
+                        key={todo._id}
+                        direction="row"
+                        alignItems="center"
+                        spacing={1}
+                      >
+                        <Checkbox
+                          size="small"
+                          checked={Boolean(todo.done)}
+                          disabled={Boolean(pendingTodoById[String(todo._id)])}
+                          onChange={(event) => dispatch(toggleTodo({
+                            id: todo._id,
+                            done: event.target.checked
+                          }))}
+                          inputProps={{ 'aria-label': `Mark ${todo.title} done` }}
+                        />
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography sx={{ overflowWrap: 'anywhere' }}>
+                            {todo.title}
+                          </Typography>
+                          {todo.dueDate && (
+                            <Typography variant="caption" color="text.secondary">
+                              Due {formatTodoDate(todo.dueDate)}
+                            </Typography>
+                          )}
+                        </Box>
+                        <Chip
+                          label={todo.priority || 'medium'}
+                          color={{
+                            high: 'error',
+                            medium: 'warning',
+                            low: 'success'
+                          }[todo.priority] || 'warning'}
+                          size="small"
+                        />
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
               </CardContent>
             </Card>
             <Card variant="outlined">
@@ -365,6 +438,19 @@ export default function Today() {
           onClose={() => dispatch(clearMutationError())}
         >
           {mutationError}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        open={Boolean(todoMutationError)}
+        autoHideDuration={6000}
+        onClose={() => dispatch(clearTodoMutationError())}
+      >
+        <Alert
+          severity="error"
+          variant="filled"
+          onClose={() => dispatch(clearTodoMutationError())}
+        >
+          {todoMutationError}
         </Alert>
       </Snackbar>
     </Stack>
