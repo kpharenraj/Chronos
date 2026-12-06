@@ -27,12 +27,18 @@ import {
   toggleTodo
 } from '../features/todos/todosSlice.js';
 import {
+  changeProgress,
+  clearMutationError as clearGoalMutationError,
+  fetchGoals
+} from '../features/goals/goalsSlice.js';
+import {
   clearMutationError,
   fetchLogs,
   setLog
 } from '../features/logs/logsSlice.js';
 import useNow from '../hooks/useNow.js';
 import { formatDuration, getBlockState, toMinutes } from '../utils/time.js';
+import { isGoalComplete, sortGoals } from '../utils/goals.js';
 import { formatTodoDate, sortTodos } from '../utils/todos.js';
 
 function getStatusChip(state) {
@@ -94,6 +100,13 @@ export default function Today() {
     mutationError: todoMutationError,
     pendingById: pendingTodoById
   } = useSelector((state) => state.todos);
+  const {
+    items: goals,
+    loading: goalsLoading,
+    error: goalsError,
+    mutationError: goalMutationError,
+    pendingById: pendingGoalById
+  } = useSelector((state) => state.goals);
   const today = now.format('YYYY-MM-DD');
   const weekday = now.day();
   const currentMinutes = now.hour() * 60 + now.minute() + now.second() / 60;
@@ -107,6 +120,12 @@ export default function Today() {
   const topTodos = useMemo(
     () => sortTodos(todos.filter((todo) => !todo.done)).slice(0, 3),
     [todos]
+  );
+  const dailyGoals = useMemo(
+    () => sortGoals(goals.filter((goal) => (
+      goal.type === 'daily' && !isGoalComplete(goal)
+    ))),
+    [goals]
   );
   const logsByBlock = useMemo(
     () => new Map(
@@ -122,6 +141,7 @@ export default function Today() {
     dispatch(fetchBlocks());
     dispatch(fetchLogs({ from: date, to: date }));
     dispatch(fetchTodos());
+    dispatch(fetchGoals());
   }, [dispatch]);
 
   const doneCount = blocks.filter(
@@ -137,7 +157,8 @@ export default function Today() {
   const nextBlock = blocks.find((block) => toMinutes(block.startTime) > currentMinutes);
   const errorMessage = [
     blocksError && `Blocks: ${blocksError}`,
-    logsError && `Logs: ${logsError}`
+    logsError && `Logs: ${logsError}`,
+    goalsError && `Goals: ${goalsError}`
   ].filter(Boolean).join(' ');
   const isLoading = blocksLoading || logsLoading;
 
@@ -353,7 +374,7 @@ export default function Today() {
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
               gap: 2
             }}
           >
@@ -419,6 +440,70 @@ export default function Today() {
             </Card>
             <Card variant="outlined">
               <CardContent>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Typography variant="h6">Goals</Typography>
+                  <Button component={Link} to="/goals" size="small">View all</Button>
+                </Stack>
+                {goalsLoading ? (
+                  <Stack spacing={1} sx={{ mt: 1 }}>
+                    <Skeleton height={36} />
+                    <Skeleton height={36} />
+                  </Stack>
+                ) : dailyGoals.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ mt: 1 }}>
+                    No daily goals
+                  </Typography>
+                ) : (
+                  <Stack spacing={1} sx={{ mt: 1 }}>
+                    {dailyGoals.map((goal) => {
+                      const progress = Number(goal.progress) || 0;
+                      const isChanging = Boolean(pendingGoalById[String(goal._id)]);
+                      return (
+                        <Stack
+                          key={goal._id}
+                          direction="row"
+                          alignItems="center"
+                          spacing={0.5}
+                        >
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography sx={{ overflowWrap: 'anywhere' }}>
+                              {goal.title}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {progress} / {goal.target}{goal.unit ? ` ${goal.unit}` : ''}
+                            </Typography>
+                          </Box>
+                          <Button
+                            size="small"
+                            aria-label={`Decrease ${goal.title} progress by 1`}
+                            onClick={() => dispatch(changeProgress({
+                              id: goal._id,
+                              delta: -1
+                            }))}
+                            disabled={progress <= 0 || isChanging}
+                          >
+                            -1
+                          </Button>
+                          <Button
+                            size="small"
+                            aria-label={`Increase ${goal.title} progress by 1`}
+                            onClick={() => dispatch(changeProgress({
+                              id: goal._id,
+                              delta: 1
+                            }))}
+                            disabled={isChanging}
+                          >
+                            +1
+                          </Button>
+                        </Stack>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </CardContent>
+            </Card>
+            <Card variant="outlined">
+              <CardContent>
                 <Typography variant="h6">Quote</Typography>
                 <Typography color="text.secondary">Your daily inspiration will appear here.</Typography>
               </CardContent>
@@ -451,6 +536,19 @@ export default function Today() {
           onClose={() => dispatch(clearTodoMutationError())}
         >
           {todoMutationError}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        open={Boolean(goalMutationError)}
+        autoHideDuration={6000}
+        onClose={() => dispatch(clearGoalMutationError())}
+      >
+        <Alert
+          severity="error"
+          variant="filled"
+          onClose={() => dispatch(clearGoalMutationError())}
+        >
+          {goalMutationError}
         </Alert>
       </Snackbar>
     </Stack>

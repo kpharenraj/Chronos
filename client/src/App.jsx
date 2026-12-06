@@ -6,7 +6,7 @@ import Layout from './components/Layout.jsx';
 import GuestRoute from './components/GuestRoute.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import { fetchMe } from './features/auth/authSlice.js';
-import GoalsPage from './pages/GoalsPage.jsx';
+import Goals from './pages/Goals.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
@@ -58,7 +58,7 @@ export default function App() {
           <Route index element={<Today />} />
           <Route path="timetable" element={<Timetable />} />
           <Route path="todos" element={<Todos />} />
-          <Route path="goals" element={<GoalsPage />} />
+          <Route path="goals" element={<Goals />} />
           <Route path="reports" element={<ReportsPage />} />
         </Route>
       </Route>
