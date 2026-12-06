@@ -3,22 +3,28 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
+import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import {
   AppBar,
   BottomNavigation,
   BottomNavigationAction,
   Box,
+  Button,
   Drawer,
+  IconButton,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Tooltip,
   Toolbar,
   Typography,
   useMediaQuery
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import { useDispatch, useSelector } from 'react-redux';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { logout } from '../features/auth/authSlice.js';
 
 const drawerWidth = 256;
 const navigationItems = [
@@ -34,6 +40,13 @@ export default function Layout() {
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const location = useLocation();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const user = useSelector((state) => state.auth.data);
+
+  async function handleLogout() {
+    await dispatch(logout());
+    navigate('/login', { replace: true });
+  }
 
   return (
     <Box sx={{ minHeight: '100vh' }}>
@@ -47,7 +60,9 @@ export default function Layout() {
               boxSizing: 'border-box',
               width: drawerWidth,
               borderRight: 1,
-              borderColor: 'divider'
+              borderColor: 'divider',
+              display: 'flex',
+              flexDirection: 'column'
             }
           }}
         >
@@ -56,6 +71,14 @@ export default function Layout() {
               Chronos
             </Typography>
           </Toolbar>
+          <Box sx={{ px: 2.5, pb: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Signed in as
+            </Typography>
+            <Typography variant="subtitle1" fontWeight={600} noWrap>
+              {user?.name || 'Account'}
+            </Typography>
+          </Box>
           <List sx={{ px: 1.5, py: 1 }}>
             {navigationItems.map(({ label, path, Icon }) => (
               <ListItemButton
@@ -79,6 +102,15 @@ export default function Layout() {
               </ListItemButton>
             ))}
           </List>
+          <Box sx={{ mt: 'auto', p: 2 }}>
+            <Button
+              fullWidth
+              startIcon={<LogoutOutlinedIcon />}
+              onClick={handleLogout}
+            >
+              Logout
+            </Button>
+          </Box>
         </Drawer>
       ) : (
         <>
@@ -87,6 +119,16 @@ export default function Layout() {
               <Typography variant="h6" component="div" fontWeight={700}>
                 Chronos
               </Typography>
+              <Box sx={{ flexGrow: 1 }} />
+              <Tooltip title="Logout">
+                <IconButton
+                  color="inherit"
+                  aria-label="Logout"
+                  onClick={handleLogout}
+                >
+                  <LogoutOutlinedIcon />
+                </IconButton>
+              </Tooltip>
             </Toolbar>
           </AppBar>
           <BottomNavigation
