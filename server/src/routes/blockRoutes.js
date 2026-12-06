@@ -2,8 +2,11 @@ import { Router } from 'express';
 import { body, param } from 'express-validator';
 import {
   createBlock,
+  clearDay,
+  copyDay,
   deleteBlock,
   getBlocks,
+  splitBlock,
   updateBlock
 } from '../controllers/blockController.js';
 import authenticate from '../middleware/auth.js';
@@ -27,6 +30,11 @@ const daysValidator = (required) => {
     .withMessage('daysOfWeek values must be integers from 0 to 6');
 };
 const idValidator = param('id').isMongoId().withMessage('id must be a valid MongoDB ObjectId');
+const dayValidator = (field) => body(field)
+  .isInt({ min: 0, max: 6 })
+  .withMessage(`${field} must be an integer from 0 to 6`)
+  .bail()
+  .toInt();
 const startValidator = (required) => {
   const validator = timeValidator('startTime');
   if (!required) validator.optional();
@@ -46,6 +54,35 @@ const endValidator = (required) => {
 router.use(authenticate);
 
 router.get('/', getBlocks);
+router.post(
+  '/copy-day',
+  [
+    dayValidator('fromDay'),
+    body('toDays')
+      .isArray({ min: 1 })
+      .withMessage('toDays must contain at least one day')
+      .bail()
+      .custom((days) => (
+        days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+        && new Set(days).size === days.length
+      ))
+      .withMessage('toDays must contain unique integers from 0 to 6'),
+    body('replace').optional().isBoolean().withMessage('replace must be a boolean')
+      .bail().toBoolean(),
+    validateRequest
+  ],
+  copyDay
+);
+router.post(
+  '/clear-day',
+  [dayValidator('day'), validateRequest],
+  clearDay
+);
+router.post(
+  '/:id/split',
+  [idValidator, dayValidator('day'), validateRequest],
+  splitBlock
+);
 router.post(
   '/',
   [
