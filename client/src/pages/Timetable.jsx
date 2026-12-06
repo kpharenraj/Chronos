@@ -3,7 +3,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import dayjs from 'dayjs';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Alert,
@@ -136,10 +136,6 @@ export default function Timetable() {
       .sort((left, right) => toMinutes(left.startTime) - toMinutes(right.startTime)),
     [blocks, selectedDay]
   );
-
-  useEffect(() => {
-    dispatch(fetchBlocks());
-  }, [dispatch]);
 
   function openCreateDialog() {
     setEditingBlock(null);

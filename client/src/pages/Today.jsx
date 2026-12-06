@@ -2,10 +2,9 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import DoneOutlinedIcon from '@mui/icons-material/DoneOutlined';
 import SkipNextOutlinedIcon from '@mui/icons-material/SkipNextOutlined';
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined';
-import dayjs from 'dayjs';
 import { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -20,7 +19,6 @@ import {
   Stack,
   Typography
 } from '@mui/material';
-import { fetchBlocks } from '../features/blocks/blocksSlice.js';
 import {
   clearMutationError as clearTodoMutationError,
   fetchTodos,
@@ -33,13 +31,14 @@ import {
 } from '../features/goals/goalsSlice.js';
 import {
   clearMutationError,
-  fetchLogs,
   setLog
 } from '../features/logs/logsSlice.js';
+import PomodoroTimer from '../components/PomodoroTimer.jsx';
 import useNow from '../hooks/useNow.js';
 import { formatDuration, getBlockState, toMinutes } from '../utils/time.js';
 import { isGoalComplete, sortGoals } from '../utils/goals.js';
 import { formatTodoDate, sortTodos } from '../utils/todos.js';
+import { getDailyQuote } from '../utils/quotes.js';
 
 function getStatusChip(state) {
   if (state === 'done') {
@@ -83,6 +82,7 @@ function LoadingView() {
 
 export default function Today() {
   const dispatch = useDispatch();
+  const { permission, requestPermission } = useOutletContext();
   const now = useNow();
   const { items: allBlocks, loading: blocksLoading, error: blocksError } = useSelector(
     (state) => state.blocks
@@ -137,9 +137,6 @@ export default function Today() {
   );
 
   useEffect(() => {
-    const date = dayjs().format('YYYY-MM-DD');
-    dispatch(fetchBlocks());
-    dispatch(fetchLogs({ from: date, to: date }));
     dispatch(fetchTodos());
     dispatch(fetchGoals());
   }, [dispatch]);
@@ -175,12 +172,36 @@ export default function Today() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h4" component="h1" fontWeight={700}>
-          {now.format('dddd, D MMMM YYYY')}
-        </Typography>
-        <Typography variant="h6" color="text.secondary" aria-live="polite">
-          {now.format('h:mm:ss A')}
-        </Typography>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ sm: 'center' }}
+          spacing={1}
+        >
+          <Box>
+            <Typography variant="h4" component="h1" fontWeight={700}>
+              {now.format('dddd, D MMMM YYYY')}
+            </Typography>
+            <Typography variant="h6" color="text.secondary" aria-live="polite">
+              {now.format('h:mm:ss A')}
+            </Typography>
+          </Box>
+          {permission === 'default' && (
+            <Button variant="outlined" onClick={requestPermission}>
+              Enable notifications
+            </Button>
+          )}
+          {permission === 'denied' && (
+            <Typography variant="caption" color="text.secondary">
+              Notifications are blocked in your browser settings.
+            </Typography>
+          )}
+          {permission === 'unsupported' && (
+            <Typography variant="caption" color="text.secondary">
+              Browser notifications are not supported here.
+            </Typography>
+          )}
+        </Stack>
       </Box>
 
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
@@ -257,6 +278,8 @@ export default function Today() {
               </CardContent>
             </Card>
           </Box>
+
+          <PomodoroTimer isStudy={currentBlock?.category === 'Study'} />
 
           <Box>
             <Typography variant="h5" component="h2" fontWeight={650} sx={{ mb: 2 }}>
@@ -505,7 +528,9 @@ export default function Today() {
             <Card variant="outlined">
               <CardContent>
                 <Typography variant="h6">Quote</Typography>
-                <Typography color="text.secondary">Your daily inspiration will appear here.</Typography>
+                <Typography color="text.secondary" sx={{ mt: 1 }}>
+                  {getDailyQuote(now)}
+                </Typography>
               </CardContent>
             </Card>
           </Box>

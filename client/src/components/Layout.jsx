@@ -11,11 +11,13 @@ import {
   Box,
   Button,
   Drawer,
+  Alert,
   IconButton,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Snackbar,
   Tooltip,
   Toolbar,
   Typography,
@@ -25,6 +27,8 @@ import { useTheme } from '@mui/material/styles';
 import { useDispatch, useSelector } from 'react-redux';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { logout } from '../features/auth/authSlice.js';
+import DailyReviewDialog from './DailyReviewDialog.jsx';
+import useBlockNotifications from '../hooks/useBlockNotifications.js';
 
 const drawerWidth = 256;
 const navigationItems = [
@@ -42,6 +46,12 @@ export default function Layout() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.data);
+  const {
+    permission,
+    requestPermission,
+    currentNotification,
+    dismissNotification
+  } = useBlockNotifications();
 
   async function handleLogout() {
     await dispatch(logout());
@@ -166,8 +176,24 @@ export default function Layout() {
           pb: isDesktop ? 4 : 12
         }}
       >
-        <Outlet />
+        <Outlet context={{ permission, requestPermission }} />
       </Box>
+      <Snackbar
+        key={currentNotification?.id}
+        open={Boolean(currentNotification)}
+        autoHideDuration={7000}
+        onClose={dismissNotification}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="info"
+          variant="filled"
+          onClose={dismissNotification}
+        >
+          {currentNotification?.message}
+        </Alert>
+      </Snackbar>
+      <DailyReviewDialog />
     </Box>
   );
 }
