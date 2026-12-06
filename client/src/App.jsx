@@ -12,7 +12,7 @@ import RegisterPage from './pages/RegisterPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import TimetablePage from './pages/TimetablePage.jsx';
 import TodosPage from './pages/TodosPage.jsx';
-import TodayPage from './pages/TodayPage.jsx';
+import Today from './pages/Today.jsx';
 
 export default function App() {
   const dispatch = useDispatch();
@@ -55,7 +55,7 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route index element={<TodayPage />} />
+          <Route index element={<Today />} />
           <Route path="timetable" element={<TimetablePage />} />
           <Route path="todos" element={<TodosPage />} />
           <Route path="goals" element={<GoalsPage />} />
