@@ -90,7 +90,8 @@ router.post(
       .withMessage('title is required'),
     startValidator(true),
     endValidator(true),
-    body('category').optional().isIn(['Routine', 'College', 'Fitness', 'Study', 'Leisure'])
+    body('category').optional({ nullable: true })
+      .isIn(['Routine', 'College', 'Fitness', 'Study', 'Leisure'])
       .withMessage('category is invalid'),
     daysValidator(true),
     body('color').optional().isString().withMessage('color must be a string'),
@@ -106,7 +107,8 @@ router.put(
       .bail().trim().notEmpty().withMessage('title cannot be empty'),
     startValidator(false),
     endValidator(false),
-    body('category').optional().isIn(['Routine', 'College', 'Fitness', 'Study', 'Leisure'])
+    body('category').optional({ nullable: true })
+      .isIn(['Routine', 'College', 'Fitness', 'Study', 'Leisure'])
       .withMessage('category is invalid'),
     daysValidator(false),
     body('color').optional().isString().withMessage('color must be a string'),
