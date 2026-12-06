@@ -12,8 +12,16 @@ import todoRoutes from './routes/todoRoutes.js';
 
 const app = express();
 const port = process.env.PORT || 5000;
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.includes(origin));
+  }
+}));
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {

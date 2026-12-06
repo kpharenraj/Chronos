@@ -5,6 +5,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import App from './App.jsx';
 import { store } from './app/store.js';
+import ApiStatusBanner from './components/ApiStatusBanner.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import theme from './theme.js';
 
 createRoot(document.getElementById('root')).render(
@@ -12,9 +14,12 @@ createRoot(document.getElementById('root')).render(
     <Provider store={store}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ErrorBoundary>
+          <BrowserRouter>
+            <ApiStatusBanner />
+            <App />
+          </BrowserRouter>
+        </ErrorBoundary>
       </ThemeProvider>
     </Provider>
   </React.StrictMode>
