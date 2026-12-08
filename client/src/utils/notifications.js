@@ -8,6 +8,7 @@ import {
   createNotificationEvent
 } from '../../../shared/notificationRules.mjs';
 
+const fiveMinutes = 5 * 60 * 1000;
 const dispatchLockKey = 'chronos:notification:dispatch-lock';
 let dispatchChannel;
 let fallbackDispatchRunning = false;

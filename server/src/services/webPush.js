@@ -1,4 +1,6 @@
-import webPush from 'web-push';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const webPush = require('web-push');
 
 export function getVapidConfiguration() {
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
