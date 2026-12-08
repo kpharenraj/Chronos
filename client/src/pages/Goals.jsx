@@ -12,7 +12,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -48,6 +47,7 @@ import {
 import useNow from '../hooks/useNow.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
 import { todayStr } from '../utils/time.js';
+import ResponsiveDialog from '../components/ResponsiveDialog.jsx';
 
 const goalTypes = ['daily', 'weekly', 'monthly'];
 function emptyForm(today) {
@@ -202,7 +202,7 @@ export default function Goals() {
   const filters = ['all', ...goalTypes];
 
   return (
-    <Stack spacing={3} sx={{ pb: 10 }}>
+    <Stack spacing={3} sx={{ minWidth: 0 }}>
       <Box>
         <Typography variant="h4" component="h1" fontWeight={700}>Goals</Typography>
         <Typography color="text.secondary">Set targets and track your progress.</Typography>
@@ -312,7 +312,11 @@ export default function Goals() {
                     </Stack>
 
                     <Box>
-                      <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        justifyContent="space-between"
+                        sx={{ mb: 1, minWidth: 0 }}
+                      >
                         <Typography variant="body2" color="text.secondary">
                           {progress} / {target}{goal.unit ? ` ${goal.unit}` : ''}
                         </Typography>
@@ -360,12 +364,19 @@ export default function Goals() {
         color="primary"
         aria-label="Add goal"
         onClick={openAddDialog}
-        sx={{ position: 'fixed', right: { xs: 16, sm: 32 }, bottom: { xs: 80, sm: 32 } }}
+        sx={{
+          position: 'fixed',
+          right: { xs: 16, sm: 32 },
+          bottom: {
+            xs: 'calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px)',
+            md: 32
+          }
+        }}
       >
         <AddIcon />
       </Fab>
 
-      <Dialog
+      <ResponsiveDialog
         open={editorOpen}
         onClose={() => {
           if (!busy) setEditorOpen(false);
@@ -435,9 +446,9 @@ export default function Goals() {
             </Button>
           </DialogActions>
         </Box>
-      </Dialog>
+      </ResponsiveDialog>
 
-      <Dialog
+      <ResponsiveDialog
         open={Boolean(deleteTarget)}
         onClose={() => {
           if (!busy) setDeleteTarget(null);
@@ -457,7 +468,7 @@ export default function Goals() {
             Delete
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
     </Stack>
   );
 }

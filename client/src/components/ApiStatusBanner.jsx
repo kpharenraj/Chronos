@@ -22,7 +22,7 @@ export default function ApiStatusBanner() {
   return (
     <Snackbar
       open
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       sx={{ zIndex: (theme) => theme.zIndex.tooltip }}
     >
       <Alert severity={retrying ? 'info' : 'warning'} variant="filled">

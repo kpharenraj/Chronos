@@ -49,6 +49,7 @@ export default function App() {
       <Box
         sx={{
           minHeight: '100vh',
+          '@supports (height: 100dvh)': { minHeight: '100dvh' },
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center'

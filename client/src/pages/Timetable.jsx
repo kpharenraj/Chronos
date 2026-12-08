@@ -13,7 +13,6 @@ import {
   Checkbox,
   Chip,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -62,6 +61,7 @@ import {
 } from '../utils/time.js';
 import TemplateChooser from '../components/TemplateChooser.jsx';
 import TemplateLoaderDialog from '../components/TemplateLoaderDialog.jsx';
+import ResponsiveDialog from '../components/ResponsiveDialog.jsx';
 import TimeField from '../components/TimeField.jsx';
 import useNow from '../hooks/useNow.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
@@ -443,7 +443,7 @@ export default function Timetable() {
   function renderEditorDialog() {
     const multipleDays = editingBlock?.daysOfWeek?.length > 1;
     return (
-      <Dialog
+      <ResponsiveDialog
         open={editorOpen}
         onClose={() => {
           if (!busy) setEditorOpen(false);
@@ -521,7 +521,7 @@ export default function Timetable() {
                 required
                 fullWidth
               />
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
                 <TimeField
                   label="Start time"
                   value={form.startTime}
@@ -772,7 +772,7 @@ export default function Timetable() {
             </Button>
           </DialogActions>
         </Box>
-      </Dialog>
+      </ResponsiveDialog>
     );
   }
 
@@ -786,7 +786,7 @@ export default function Timetable() {
   }));
 
   return (
-    <Box sx={{ pb: 10 }}>
+    <Box sx={{ minWidth: 0 }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
@@ -950,7 +950,7 @@ export default function Timetable() {
                   sx={{
                     display: 'grid',
                     gridTemplateColumns: {
-                      xs: '88px minmax(0, 1fr) 40px',
+                      xs: 'minmax(0, 1fr) 44px',
                       sm: '115px minmax(0, 1fr) auto 40px 40px'
                     },
                     gridTemplateRows: { xs: 'auto auto', sm: 'auto auto' },
@@ -968,7 +968,7 @@ export default function Timetable() {
                     variant="body2"
                     sx={{
                       gridColumn: 1,
-                      gridRow: { xs: '1 / 3', sm: 1 },
+                      gridRow: 1,
                       fontVariantNumeric: 'tabular-nums',
                       color: color.text,
                       opacity: 0.9
@@ -978,8 +978,8 @@ export default function Timetable() {
                   </Typography>
                   <Box
                     sx={{
-                      gridColumn: 2,
-                      gridRow: block.type === 'flexible' ? '1 / 3' : 1,
+                      gridColumn: { xs: '1 / 3', sm: 2 },
+                      gridRow: { xs: 2, sm: block.type === 'flexible' ? '1 / 3' : 1 },
                       minWidth: 0
                     }}
                   >
@@ -989,7 +989,10 @@ export default function Timetable() {
                       alignItems={{ sm: 'center' }}
                       flexWrap="wrap"
                     >
-                      <Typography fontWeight={600} noWrap sx={{ color: color.text }}>
+                      <Typography
+                        fontWeight={600}
+                        sx={{ color: color.text, overflowWrap: 'anywhere' }}
+                      >
                         {block.title}
                       </Typography>
                       <Chip
@@ -1010,7 +1013,7 @@ export default function Timetable() {
                       onClick={() => openEditDialog(block)}
                       size="small"
                       sx={{
-                        gridColumn: { xs: 3, sm: 4 },
+                        gridColumn: { xs: 2, sm: 4 },
                         gridRow: { xs: 1, sm: 1 }
                       }}
                     >
@@ -1026,7 +1029,7 @@ export default function Timetable() {
                       }}
                       size="small"
                       sx={{
-                        gridColumn: { xs: 3, sm: 5 },
+                        gridColumn: { xs: 2, sm: 5 },
                         gridRow: { xs: 2, sm: 1 }
                       }}
                     >
@@ -1047,7 +1050,10 @@ export default function Timetable() {
         sx={{
           position: 'fixed',
           right: { xs: 20, sm: 32 },
-          bottom: { xs: 88, sm: 32 },
+          bottom: {
+            xs: 'calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px)',
+            md: 32
+          },
           zIndex: (theme) => theme.zIndex.speedDial
         }}
       >
@@ -1068,7 +1074,7 @@ export default function Timetable() {
         onApply={handleApplyTemplate}
       />
 
-      <Dialog
+      <ResponsiveDialog
         open={copyDialogOpen}
         onClose={() => {
           if (!busy) setCopyDialogOpen(false);
@@ -1113,9 +1119,9 @@ export default function Timetable() {
             {busy ? <CircularProgress size={20} color="inherit" /> : 'Copy schedule'}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
 
-      <Dialog
+      <ResponsiveDialog
         open={clearDialogOpen}
         onClose={() => {
           if (!busy) setClearDialogOpen(false);
@@ -1135,9 +1141,9 @@ export default function Timetable() {
             {busy ? <CircularProgress size={20} color="inherit" /> : 'Clear day'}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
 
-      <Dialog
+      <ResponsiveDialog
         open={Boolean(deleteTarget)}
         onClose={() => {
           if (!busy) setDeleteTarget(null);
@@ -1175,7 +1181,7 @@ export default function Timetable() {
             {busy ? <CircularProgress size={20} color="inherit" /> : 'Delete'}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
 
       <Snackbar
         open={Boolean(snackbarMessage)}

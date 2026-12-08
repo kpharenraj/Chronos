@@ -13,7 +13,8 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Typography
+  Typography,
+  useMediaQuery
 } from '@mui/material';
 import { useOutletContext } from 'react-router-dom';
 import { updatePreferences, updateTimezone } from '../features/auth/authSlice.js';
@@ -43,6 +44,7 @@ function getBrowserPermission() {
 }
 
 export default function Settings() {
+  const isMobile = useMediaQuery('(max-width:599px)');
   const notificationContext = useOutletContext() || {};
   const dispatch = useDispatch();
   const savedTimezone = useSelector(getUserTimezone);
@@ -195,7 +197,12 @@ export default function Settings() {
                 value={timeFormat}
                 onChange={handleTimeFormatChange}
                 aria-label="Clock format"
+                orientation={isMobile ? 'vertical' : 'horizontal'}
                 disabled={preferencesSaving}
+                sx={{
+                  width: isMobile ? '100%' : 'auto',
+                  '& .MuiToggleButton-root': { justifyContent: 'flex-start' }
+                }}
               >
                 <ToggleButton value="12h">12-hour (AM/PM)</ToggleButton>
                 <ToggleButton value="24h">24-hour</ToggleButton>
@@ -208,7 +215,12 @@ export default function Settings() {
                 value={themeMode}
                 onChange={handleThemeModeChange}
                 aria-label="Theme mode"
+                orientation={isMobile ? 'vertical' : 'horizontal'}
                 disabled={preferencesSaving}
+                sx={{
+                  width: isMobile ? '100%' : 'auto',
+                  '& .MuiToggleButton-root': { justifyContent: 'flex-start' }
+                }}
               >
                 <ToggleButton value="light">Light</ToggleButton>
                 <ToggleButton value="dark">Dark</ToggleButton>

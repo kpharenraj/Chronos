@@ -36,6 +36,10 @@
   --radius: 16px;
 }
 
+:root {
+  --bottom-nav-height: 64px;
+}
+
 :root[data-theme='light'] {
   color-scheme: light;
   --page-base: #F8FAFF;
@@ -89,9 +93,17 @@ body {
   isolation: isolate;
   min-width: 320px;
   min-height: 100vh;
+  overflow-x: hidden;
   margin: 0;
   color: var(--text-primary);
   background: transparent;
+}
+
+@supports (height: 100dvh) {
+  body,
+  #root {
+    min-height: 100dvh;
+  }
 }
 
 body::before {
@@ -136,6 +148,15 @@ body::before {
   background-color: var(--glass-panel-overlay);
 }
 
+.MuiButtonBase-root {
+  touch-action: manipulation;
+}
+
+.MuiInputBase-input,
+.MuiSelect-select {
+  font-size: 16px !important;
+}
+
 @supports not (backdrop-filter: blur(1px)) {
   :root[data-theme='dark'] {
     --glass-panel: rgba(20, 20, 24, 0.95);
@@ -165,6 +186,65 @@ body::before {
 }
 
 @media (max-width: 599px) {
+  :root {
+    --bottom-nav-height: 64px;
+  }
+
+  .MuiDialog-root .MuiDialog-paper {
+    display: flex;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .MuiDialog-root .MuiDialog-container {
+    height: 100vh;
+    align-items: stretch;
+  }
+
+  @supports (height: 100dvh) {
+    .MuiDialog-root .MuiDialog-container {
+      height: 100dvh;
+    }
+  }
+
+  .MuiDialog-root .MuiDialog-paper > .MuiBox-root {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .MuiDialog-root .MuiDialogTitle-root {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    flex: 0 0 auto;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    background: var(--glass-panel-overlay);
+  }
+
+  .MuiDialog-root .MuiDialogContent-root {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .MuiDialog-root .MuiDialogActions-root {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    flex: 0 0 auto;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    background: var(--glass-panel-overlay);
+  }
+
   .MuiPaper-root,
   .MuiAppBar-root,
   .MuiBottomNavigation-root,
@@ -172,5 +252,22 @@ body::before {
   .MuiTooltip-tooltip {
     -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
     backdrop-filter: blur(10px) saturate(140%) !important;
+  }
+}
+
+@media (max-width: 899px) {
+  .MuiButton-root {
+    min-height: 44px;
+  }
+
+  .MuiIconButton-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .MuiSnackbar-anchorOriginBottomCenter,
+  .MuiSnackbar-anchorOriginBottomLeft,
+  .MuiSnackbar-anchorOriginBottomRight {
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 8px) !important;
   }
 }

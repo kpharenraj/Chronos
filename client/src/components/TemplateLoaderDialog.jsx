@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -16,6 +15,7 @@ import {
   ToggleButtonGroup
 } from '@mui/material';
 import { downloadBlocksBackup } from '../utils/templateBackup.js';
+import ResponsiveDialog from './ResponsiveDialog.jsx';
 
 export default function TemplateLoaderDialog({
   open,
@@ -70,7 +70,7 @@ export default function TemplateLoaderDialog({
   }
 
   return (
-    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
+    <ResponsiveDialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
       <DialogTitle>Load template</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -132,6 +132,6 @@ export default function TemplateLoaderDialog({
           {saving ? <CircularProgress size={20} color="inherit" /> : 'Apply template'}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ResponsiveDialog>
   );
 }

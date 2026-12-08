@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -17,6 +16,7 @@ import useNow from '../hooks/useNow.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
 import { minutesNow, todayStr } from '../utils/time.js';
 import { useSelector } from 'react-redux';
+import ResponsiveDialog from './ResponsiveDialog.jsx';
 
 function getErrorMessage(error) {
   return error.response?.data?.message || error.message || 'Request failed';
@@ -94,7 +94,7 @@ export default function DailyReviewDialog() {
 
   return (
     <>
-      <Dialog
+      <ResponsiveDialog
         open={open}
         onClose={handleLater}
         fullWidth
@@ -133,7 +133,7 @@ export default function DailyReviewDialog() {
             Save review
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
       <Snackbar
         open={Boolean(errorMessage)}
         autoHideDuration={6000}

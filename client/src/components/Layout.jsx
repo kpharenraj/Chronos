@@ -6,6 +6,7 @@ import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import MoreHorizOutlinedIcon from '@mui/icons-material/MoreHorizOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import { useEffect, useState } from 'react';
 import {
@@ -41,11 +42,14 @@ import { minutesNow, todayStr, toMinutes, weekdayOf } from '../utils/time.js';
 import { useThemeMode } from './ThemeModeProvider.jsx';
 
 const drawerWidth = 256;
-const navigationItems = [
+const primaryNavigationItems = [
   { label: 'Today', path: '/', Icon: DashboardOutlinedIcon },
   { label: 'Timetable', path: '/timetable', Icon: CalendarMonthOutlinedIcon },
   { label: 'Todos', path: '/todos', Icon: ChecklistOutlinedIcon },
-  { label: 'Goals', path: '/goals', Icon: FlagOutlinedIcon },
+  { label: 'Goals', path: '/goals', Icon: FlagOutlinedIcon }
+];
+const desktopNavigationItems = [
+  ...primaryNavigationItems,
   { label: 'Reports', path: '/reports', Icon: AssessmentOutlinedIcon },
   { label: 'Settings', path: '/settings', Icon: SettingsOutlinedIcon }
 ];
@@ -76,6 +80,7 @@ export default function Layout() {
   const [showTimezoneBanner, setShowTimezoneBanner] = useState(false);
   const [timezoneBannerError, setTimezoneBannerError] = useState('');
   const [themePreferenceError, setThemePreferenceError] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   const pushNotifications = usePushNotifications();
   const {
     permission,
@@ -141,9 +146,25 @@ export default function Layout() {
   const ThemeToggleIcon = resolvedMode === 'dark'
     ? LightModeOutlinedIcon
     : DarkModeOutlinedIcon;
+  const isMorePage = ['/reports', '/settings'].includes(location.pathname);
+  const pageTitle = {
+    '/': 'Today',
+    '/timetable': 'Timetable',
+    '/todos': 'Todos',
+    '/goals': 'Goals',
+    '/reports': 'Reports',
+    '/settings': 'Settings'
+  }[location.pathname] || 'Chronos';
 
   return (
-    <Box sx={{ minHeight: '100vh' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        '@supports (height: 100dvh)': { minHeight: '100dvh' }
+      }}
+    >
       {isDesktop ? (
         <Drawer
           variant="permanent"
@@ -184,7 +205,7 @@ export default function Layout() {
             </Typography>
           </Box>
           <List sx={{ px: 1.5, py: 1 }}>
-            {navigationItems.map(({ label, path, Icon }) => (
+            {desktopNavigationItems.map(({ label, path, Icon }) => (
               <ListItemButton
                 key={path}
                 component={NavLink}
@@ -218,35 +239,34 @@ export default function Layout() {
         </Drawer>
       ) : (
         <>
-          <AppBar position="static" color="transparent" elevation={0}>
+          <AppBar
+            position="sticky"
+            color="transparent"
+            elevation={0}
+            sx={{
+              top: 0,
+              pt: 'env(safe-area-inset-top)',
+              zIndex: theme.zIndex.appBar
+            }}
+          >
             <Toolbar>
-              <Typography variant="h6" component="div" fontWeight={700}>
-                Chronos
+              <Typography variant="h6" component="div" fontWeight={700} noWrap>
+                {pageTitle}
               </Typography>
               <Box sx={{ flexGrow: 1 }} />
-              <Tooltip title={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}>
-                <IconButton
-                  color="inherit"
-                  aria-label={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}
-                  onClick={handleThemeToggle}
-                >
-                  <ThemeToggleIcon />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Logout">
-                <IconButton
-                  color="inherit"
-                  aria-label="Logout"
-                  onClick={handleLogout}
-                >
-                  <LogoutOutlinedIcon />
-                </IconButton>
-              </Tooltip>
             </Toolbar>
           </AppBar>
           <BottomNavigation
-            value={location.pathname}
-            onChange={(_, path) => navigate(path)}
+            component="nav"
+            aria-label="Primary navigation"
+            value={isMorePage ? 'more' : location.pathname}
+            onChange={(_, path) => {
+              if (path === 'more') {
+                setMoreOpen(true);
+              } else {
+                navigate(path);
+              }
+            }}
             showLabels
             sx={{
               position: 'fixed',
@@ -254,12 +274,30 @@ export default function Layout() {
               bottom: 0,
               left: 0,
               zIndex: theme.zIndex.appBar,
+              height: 'var(--bottom-nav-height)',
+              boxSizing: 'content-box',
+              pb: 'env(safe-area-inset-bottom)',
               borderTop: 1,
               borderColor: 'divider',
-              bgcolor: 'background.paper'
+              bgcolor: 'background.paper',
+              '& .MuiBottomNavigationAction-root': {
+                flex: '1 1 20%',
+                minWidth: 0,
+                maxWidth: 'none',
+                minHeight: 48,
+                px: 0.25,
+                py: 0.5,
+                whiteSpace: 'nowrap'
+              },
+              '& .MuiBottomNavigationAction-label': {
+                fontSize: { xs: '0.68rem', sm: '0.75rem' },
+                whiteSpace: 'nowrap',
+                overflow: 'visible'
+              },
+              '& .MuiSvgIcon-root': { fontSize: 24 }
             }}
           >
-            {navigationItems.map(({ label, path, Icon }) => (
+            {primaryNavigationItems.map(({ label, path, Icon }) => (
               <BottomNavigationAction
                 key={path}
                 label={label}
@@ -267,16 +305,71 @@ export default function Layout() {
                 icon={<Icon />}
               />
             ))}
+            <BottomNavigationAction
+              label="More"
+              value="more"
+              icon={<MoreHorizOutlinedIcon />}
+            />
           </BottomNavigation>
+          <Drawer
+            anchor="bottom"
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            aria-label="More navigation"
+            sx={{
+              '& .MuiDrawer-paper': {
+                borderRadius: '20px 20px 0 0',
+                pb: 'calc(16px + env(safe-area-inset-bottom))'
+              }
+            }}
+          >
+            <Box sx={{ px: 2, pt: 2 }}>
+              <Typography variant="h6" fontWeight={700} sx={{ px: 1, pb: 1 }}>
+                More
+              </Typography>
+              <List disablePadding>
+                <ListItemButton onClick={() => { setMoreOpen(false); navigate('/reports'); }}>
+                  <ListItemIcon><AssessmentOutlinedIcon /></ListItemIcon>
+                  <ListItemText primary="Reports" />
+                </ListItemButton>
+                <ListItemButton onClick={() => { setMoreOpen(false); navigate('/settings'); }}>
+                  <ListItemIcon><SettingsOutlinedIcon /></ListItemIcon>
+                  <ListItemText primary="Settings" />
+                </ListItemButton>
+                <ListItemButton onClick={handleThemeToggle}>
+                  <ListItemIcon><ThemeToggleIcon /></ListItemIcon>
+                  <ListItemText
+                    primary={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}
+                  />
+                </ListItemButton>
+                <ListItemButton onClick={handleLogout}>
+                  <ListItemIcon><LogoutOutlinedIcon /></ListItemIcon>
+                  <ListItemText primary="Logout" />
+                </ListItemButton>
+              </List>
+            </Box>
+          </Drawer>
         </>
       )}
       <Box
         component="main"
         sx={{
-          minHeight: isDesktop ? '100vh' : 'calc(100vh - 56px)',
+          flex: 1,
+          minHeight: isDesktop ? '100vh' : 0,
+          '@supports (height: 100dvh)': {
+            minHeight: isDesktop ? '100dvh' : 0
+          },
           ml: isDesktop ? `${drawerWidth}px` : 0,
+          width: isDesktop ? `calc(100% - ${drawerWidth}px)` : '100%',
+          boxSizing: 'border-box',
+          overflowX: 'clip',
           p: { xs: 2.5, sm: 3, md: 4 },
-          pb: isDesktop ? 4 : 12
+          pb: 4
+        }}
+        style={{
+          paddingBottom: isDesktop
+            ? theme.spacing(4)
+            : 'calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px)'
         }}
       >
         {showTimezoneBanner && (
@@ -314,7 +407,7 @@ export default function Layout() {
         open={Boolean(themePreferenceError)}
         autoHideDuration={6000}
         onClose={() => setThemePreferenceError('')}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
           severity="error"
@@ -330,6 +423,7 @@ export default function Layout() {
         autoHideDuration={7000}
         onClose={dismissNotification}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ '@media (max-width:599px)': { bottom: 'calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 8px) !important' } }}
       >
         <Alert
           severity="info"

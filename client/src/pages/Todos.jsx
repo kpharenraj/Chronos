@@ -9,7 +9,6 @@ import {
   Button,
   Checkbox,
   Chip,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -46,6 +45,7 @@ import {
 import useNow from '../hooks/useNow.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
 import { todayStr } from '../utils/time.js';
+import ResponsiveDialog from '../components/ResponsiveDialog.jsx';
 
 const emptyForm = { title: '', priority: 'medium', dueDate: '' };
 const priorityColors = { high: 'error', medium: 'warning', low: 'success' };
@@ -409,7 +409,7 @@ export default function Todos() {
         </List>
       )}
 
-      <Dialog
+      <ResponsiveDialog
         open={Boolean(editingTodo)}
         onClose={() => {
           if (!busy) setEditingTodo(null);
@@ -433,9 +433,9 @@ export default function Todos() {
             </Button>
           </DialogActions>
         </Box>
-      </Dialog>
+      </ResponsiveDialog>
 
-      <Dialog
+      <ResponsiveDialog
         open={Boolean(deleteTarget)}
         onClose={() => {
           if (!busy) setDeleteTarget(null);
@@ -455,7 +455,7 @@ export default function Todos() {
             Delete
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
     </Stack>
   );
 }

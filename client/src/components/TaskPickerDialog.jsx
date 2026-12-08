@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -9,6 +8,7 @@ import {
   TextField,
   Typography
 } from '@mui/material';
+import ResponsiveDialog from './ResponsiveDialog.jsx';
 
 export default function TaskPickerDialog({
   open,
@@ -45,7 +45,7 @@ export default function TaskPickerDialog({
   }
 
   return (
-    <Dialog
+    <ResponsiveDialog
       open={open}
       onClose={() => {}}
       disableEscapeKeyDown
@@ -73,27 +73,28 @@ export default function TaskPickerDialog({
             />
           </Stack>
         ) : (
-          <Stack spacing={1} sx={{ pt: 1 }}>
+          <Stack spacing={1} sx={{ pt: 1, minWidth: 0 }}>
             {tasks.map((task) => (
               <Stack
                 key={task._id || task.id || task.title}
-                direction="row"
-                alignItems="center"
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ xs: 'stretch', sm: 'center' }}
                 justifyContent="space-between"
                 spacing={1}
               >
-                <Typography>
+                <Typography sx={{ overflowWrap: 'anywhere' }}>
                   {task.title} · {task.minutes} min
                 </Typography>
-                <Stack direction="row" spacing={1}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                   <Button
+                    fullWidth
                     variant="contained"
                     disabled={busy}
                     onClick={() => chooseTask(task)}
                   >
                     Start {task.title}
                   </Button>
-                  <Button disabled={busy} onClick={() => beginSkip(task)}>
+                  <Button fullWidth disabled={busy} onClick={() => beginSkip(task)}>
                     Skip a task
                   </Button>
                 </Stack>
@@ -115,6 +116,6 @@ export default function TaskPickerDialog({
           </Button>
         </DialogActions>
       )}
-    </Dialog>
+    </ResponsiveDialog>
   );
 }

@@ -111,6 +111,16 @@ const common = {
               borderWidth: 2
             }
           },
+          MuiInputBase: {
+            styleOverrides: {
+              input: { fontSize: 16 }
+            }
+          },
+          MuiButton: {
+            styleOverrides: {
+              root: { touchAction: 'manipulation' }
+            }
+          },
           '& .MuiInputLabel-root': { color: 'var(--text-secondary)' },
           '& .MuiInputLabel-root.Mui-focused': { color: 'var(--focus-ring)' }
         }

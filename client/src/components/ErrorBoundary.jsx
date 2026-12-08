@@ -21,6 +21,7 @@ export default class ErrorBoundary extends Component {
       <Box
         sx={{
           minHeight: '100vh',
+          '@supports (height: 100dvh)': { minHeight: '100dvh' },
           display: 'grid',
           placeItems: 'center',
           p: 3

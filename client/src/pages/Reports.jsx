@@ -397,7 +397,7 @@ export default function Reports() {
           ) : chartDaily.length === 0 ? (
             <NoChartData>No data yet</NoChartData>
           ) : (
-            <Box sx={{ width: '100%', height: 280 }}>
+            <Box sx={{ width: '100%', minWidth: 0, height: { xs: 240, sm: 280 } }}>
               <ResponsiveContainer>
                 <BarChart data={chartDaily} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
                   <CartesianGrid stroke={theme.palette.divider} vertical={false} />
@@ -438,7 +438,7 @@ export default function Reports() {
           ) : categories.length === 0 ? (
             <NoChartData>No data yet</NoChartData>
           ) : (
-            <Box sx={{ width: '100%', height: 280 }}>
+            <Box sx={{ width: '100%', minWidth: 0, height: { xs: 240, sm: 280 } }}>
               <ResponsiveContainer>
                 <PieChart>
                   <Pie
@@ -475,17 +475,17 @@ export default function Reports() {
             <NoChartData>No data yet</NoChartData>
           ) : (
             <Stack spacing={1.5}>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: `32px repeat(12, 14px)`,
-                  gridTemplateRows: 'repeat(7, 14px)',
-                  gap: '4px',
-                  justifyContent: 'center',
-                  overflowX: 'auto',
-                  py: 1
-                }}
-              >
+              <Box sx={{ width: '100%', overflowX: 'auto', py: 1 }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    width: 'max-content',
+                    gridTemplateColumns: `32px repeat(12, 14px)`,
+                    gridTemplateRows: 'repeat(7, 14px)',
+                    gap: '4px',
+                    justifyContent: 'center'
+                  }}
+                >
                 {weekdayNames.map((day, index) => (
                   <Typography
                     key={day}
@@ -523,8 +523,15 @@ export default function Reports() {
                     />
                   </Tooltip>
                 ))}
+                </Box>
               </Box>
-              <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
+              <Stack
+                direction="row"
+                spacing={1}
+                alignItems="center"
+                justifyContent="flex-end"
+                flexWrap="wrap"
+              >
                 <Typography variant="caption" color="text.secondary">Less</Typography>
                 {heatmapSwatches.map((shade) => {
                   const colorStyle = getBlockColorStyle(shade.value, theme);
@@ -585,7 +592,7 @@ export default function Reports() {
             ) : chartReviews.length === 0 ? (
               <NoChartData>No reviews yet</NoChartData>
             ) : (
-              <Box sx={{ width: '100%', height: 280 }}>
+              <Box sx={{ width: '100%', minWidth: 0, height: { xs: 240, sm: 280 } }}>
                 <ResponsiveContainer>
                   <LineChart data={chartReviews} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
                     <CartesianGrid stroke={theme.palette.divider} vertical={false} />

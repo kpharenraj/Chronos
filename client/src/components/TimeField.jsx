@@ -54,7 +54,7 @@ export default function TimeField({
       <FormLabel error={error} required={required} sx={{ mb: 0.75, display: 'block' }}>
         {label}
       </FormLabel>
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
         <Select
           value={parts.hour}
           displayEmpty
@@ -62,7 +62,7 @@ export default function TimeField({
           disabled={disabled}
           inputProps={{ 'aria-label': `${label} hour` }}
           onChange={(event) => updatePart('hour', event.target.value)}
-          sx={{ minWidth: 76 }}
+          sx={{ flex: '1 1 0', minWidth: 0 }}
         >
           <MenuItem value="">Hour</MenuItem>
           {Array.from({ length: 12 }, (_, index) => String(index + 1)).map((hour) => (
@@ -76,7 +76,7 @@ export default function TimeField({
           disabled={disabled}
           inputProps={{ 'aria-label': `${label} minute` }}
           onChange={(event) => updatePart('minute', event.target.value)}
-          sx={{ minWidth: 78 }}
+          sx={{ flex: '1 1 0', minWidth: 0 }}
         >
           {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
             .map((minute) => (

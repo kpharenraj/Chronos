@@ -13,7 +13,6 @@ import {
   CardContent,
   Checkbox,
   Chip,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -70,6 +69,7 @@ import { getSessionRemainingSeconds } from '../features/sessions/sessionUtils.js
 import useServerNow from '../hooks/useServerNow.js';
 import { BLOCK_COLOR_SWATCHES } from '../constants/blockColors.js';
 import { getBlockColorStyle } from '../utils/blockColorStyle.js';
+import ResponsiveDialog from '../components/ResponsiveDialog.jsx';
 
 function getTaskSession(blockId, taskId, sessions, date) {
   return sessions.find((session) => (
@@ -477,8 +477,16 @@ export default function Today() {
                 <Typography variant="overline" color="text.secondary">Now</Typography>
                 {currentBlock ? (
                   <Stack spacing={1.5} sx={{ mt: 1 }}>
-                    <Stack direction="row" justifyContent="space-between" spacing={2}>
-                      <Typography variant="h6" sx={{ color: currentBlockColor.text }}>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      alignItems={{ xs: 'flex-start', sm: 'center' }}
+                      spacing={1}
+                    >
+                      <Typography
+                        variant="h6"
+                        sx={{ color: currentBlockColor.text, minWidth: 0, overflowWrap: 'anywhere' }}
+                      >
                         {currentBlock.title}
                       </Typography>
                       <Chip
@@ -523,8 +531,16 @@ export default function Today() {
                 <Typography variant="overline" color="text.secondary">Next up</Typography>
                 {nextBlock ? (
                   <Stack spacing={1.5} sx={{ mt: 1 }}>
-                    <Stack direction="row" justifyContent="space-between" spacing={2}>
-                      <Typography variant="h6" sx={{ color: nextBlockColor.text }}>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      alignItems={{ xs: 'flex-start', sm: 'center' }}
+                      spacing={1}
+                    >
+                      <Typography
+                        variant="h6"
+                        sx={{ color: nextBlockColor.text, minWidth: 0, overflowWrap: 'anywhere' }}
+                      >
                         {nextBlock.title}
                       </Typography>
                       <Chip
@@ -559,7 +575,12 @@ export default function Today() {
               <Card variant="outlined">
                 <CardContent>
                   <Stack spacing={1.5}>
-                    <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      alignItems={{ xs: 'flex-start', sm: 'baseline' }}
+                      spacing={0.5}
+                    >
                       <Typography variant="h6">Task pool progress</Typography>
                       <Typography color="text.secondary">
                         {progress.completedMinutes} / {progress.plannedMinutes} min done
@@ -663,8 +684,15 @@ export default function Today() {
                         / (displaySession.plannedMinutes * 60)) * 100
                     ))}
                   />
-                  <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center">
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1}
+                    flexWrap="wrap"
+                    justifyContent="center"
+                    sx={{ width: { xs: '100%', sm: 'auto' } }}
+                  >
                     <Button
+                      fullWidth
                       variant="contained"
                       disabled={sessionMutationLoading}
                       onClick={handlePauseResume}
@@ -672,6 +700,7 @@ export default function Today() {
                       {displaySession.status === 'active' ? 'Pause' : 'Resume'}
                     </Button>
                     <Button
+                      fullWidth
                       variant="outlined"
                       disabled={sessionMutationLoading}
                       onClick={handleCompleteTask}
@@ -679,6 +708,7 @@ export default function Today() {
                       Done early
                     </Button>
                     <Button
+                      fullWidth
                       color="warning"
                       disabled={sessionMutationLoading}
                       onClick={() => {
@@ -818,7 +848,13 @@ export default function Today() {
                             </Alert>
                           )}
                           {getStatusChip(status)}
-                          <Stack direction="row" spacing={0.5}>
+                          <Stack
+                            direction="row"
+                            spacing={0.5}
+                            useFlexGap
+                            flexWrap="wrap"
+                            sx={{ minWidth: 0 }}
+                          >
                             <Button
                               size="small"
                               startIcon={<DoneOutlinedIcon />}
@@ -1007,7 +1043,7 @@ export default function Today() {
         onSkip={handleSkipPickerTask}
       />
 
-      <Dialog
+      <ResponsiveDialog
         open={Boolean(skipTarget)}
         onClose={() => {
           if (!sessionMutationLoading) setSkipTarget(null);
@@ -1044,7 +1080,7 @@ export default function Today() {
             Record skip
           </Button>
         </DialogActions>
-      </Dialog>
+      </ResponsiveDialog>
 
       <Snackbar
         open={Boolean(mutationError)}

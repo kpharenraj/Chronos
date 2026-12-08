@@ -553,9 +553,14 @@ export default function PomodoroTimer({ isStudy, portalTargetId }) {
                 )}
               </Box>
             </Box>
-            <Stack direction="row" spacing={1}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              sx={{ width: { xs: '100%', sm: 'auto' } }}
+            >
               {timerState.status === 'running' ? (
                 <Button
+                  fullWidth
                   variant="contained"
                   onClick={pauseTimer}
                   disabled={!isReady}
@@ -564,6 +569,7 @@ export default function PomodoroTimer({ isStudy, portalTargetId }) {
                 </Button>
               ) : (
                 <Button
+                  fullWidth
                   variant="contained"
                   onClick={startOrResume}
                   disabled={!isReady}
@@ -571,7 +577,7 @@ export default function PomodoroTimer({ isStudy, portalTargetId }) {
                   {timerState.status === 'paused' ? 'Resume' : 'Start'}
                 </Button>
               )}
-              <Button variant="outlined" onClick={resetTimer}>Reset</Button>
+              <Button fullWidth variant="outlined" onClick={resetTimer}>Reset</Button>
             </Stack>
             <Typography variant="body2" color="text.secondary">
               Sessions today: {sessionsToday}
