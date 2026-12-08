@@ -1,4 +1,6 @@
 import AddIcon from '@mui/icons-material/Add';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -36,19 +38,25 @@ import {
   Tab,
   Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography
 } from '@mui/material';
 import {
   clearDay,
   copyDay,
+  applyTemplate,
   createBlock,
   deleteBlock,
   fetchBlocks,
+  fetchTemplates,
   splitBlock,
   updateBlock
 } from '../features/blocks/blocksSlice.js';
 import { formatDuration, toMinutes } from '../utils/time.js';
+import TemplateChooser from '../components/TemplateChooser.jsx';
+import TemplateLoaderDialog from '../components/TemplateLoaderDialog.jsx';
 
 const weekDays = [
   { day: 1, short: 'Mon', name: 'Monday' },
@@ -102,6 +110,22 @@ function FreeTimeRow({ minutes }) {
   );
 }
 
+function FlexibleTaskChips({ block }) {
+  if (block.type !== 'flexible' || !block.tasks?.length) return null;
+  return (
+    <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
+      {block.tasks.map((task) => (
+        <Chip
+          key={task._id || `${task.title}:${task.minutes}`}
+          label={`${task.title} · ${task.minutes}m`}
+          size="small"
+          variant="outlined"
+        />
+      ))}
+    </Stack>
+  );
+}
+
 export default function Timetable() {
   const dispatch = useDispatch();
   const { items: blocks, loading, error } = useSelector((state) => state.blocks);
@@ -111,6 +135,11 @@ export default function Timetable() {
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [copyDays, setCopyDays] = useState([]);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templates, setTemplates] = useState([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templateError, setTemplateError] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState(null);
   const [editScope, setEditScope] = useState('day');
@@ -120,7 +149,10 @@ export default function Timetable() {
     endTime: '',
     category: '',
     color: colors[0].value,
-    daysOfWeek: []
+    daysOfWeek: [],
+    type: 'fixed',
+    tasks: [],
+    note: ''
   });
   const [fieldErrors, setFieldErrors] = useState({});
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -146,7 +178,10 @@ export default function Timetable() {
       endTime: '',
       category: '',
       color: colors[0].value,
-      daysOfWeek: [selectedDay]
+      daysOfWeek: [selectedDay],
+      type: 'fixed',
+      tasks: [],
+      note: ''
     });
     setFieldErrors({});
     setEditorOpen(true);
@@ -163,7 +198,10 @@ export default function Timetable() {
       endTime: block.endTime,
       category: block.category || '',
       color: block.color || colors[0].value,
-      daysOfWeek: defaultDays
+      daysOfWeek: defaultDays,
+      type: block.type || 'fixed',
+      tasks: (block.tasks || []).map((task) => ({ ...task })),
+      note: block.note || ''
     });
     setFieldErrors({});
     setEditorOpen(true);
@@ -182,6 +220,33 @@ export default function Timetable() {
     setFieldErrors((current) => ({ ...current, daysOfWeek: '' }));
   }
 
+  function updateTask(index, field, value) {
+    setForm((current) => ({
+      ...current,
+      tasks: current.tasks.map((task, taskIndex) => (
+        taskIndex === index ? { ...task, [field]: value } : task
+      ))
+    }));
+  }
+
+  function moveTask(index, offset) {
+    setForm((current) => {
+      const target = index + offset;
+      if (target < 0 || target >= current.tasks.length) return current;
+      const tasks = [...current.tasks];
+      [tasks[index], tasks[target]] = [tasks[target], tasks[index]];
+      return { ...current, tasks };
+    });
+  }
+
+  const taskMinutes = form.tasks.reduce((total, task) => total + (Number(task.minutes) || 0), 0);
+  const blockDuration = form.startTime && form.endTime && form.endTime > form.startTime
+    ? toMinutes(form.endTime) - toMinutes(form.startTime)
+    : 0;
+  const overAllocated = form.type === 'flexible'
+    && blockDuration > 0
+    && taskMinutes > blockDuration;
+
   async function handleSave(event) {
     event.preventDefault();
     const errors = {};
@@ -196,6 +261,22 @@ export default function Timetable() {
     if (form.daysOfWeek.length === 0) {
       errors.daysOfWeek = 'Select at least one day';
     }
+    if (form.type === 'flexible') {
+      if (form.tasks.length < 1 || form.tasks.length > 12) {
+        errors.tasks = 'A flexible block needs 1 to 12 tasks';
+      } else if (form.tasks.some((task) => !task.title.trim())) {
+        errors.tasks = 'Every task needs a title';
+      } else if (form.tasks.some((task) => (
+        !Number.isInteger(Number(task.minutes))
+        || Number(task.minutes) < 5
+        || Number(task.minutes) > 600
+      ))) {
+        errors.tasks = 'Task minutes must be an integer from 5 to 600';
+      }
+      if (overAllocated) {
+        errors.tasks = `Planned ${taskMinutes} min exceeds the ${blockDuration} min block`;
+      }
+    }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       return;
@@ -207,7 +288,10 @@ export default function Timetable() {
       endTime: form.endTime,
       category: form.category || null,
       color: form.color,
-      daysOfWeek: sortedDays(form.daysOfWeek)
+      daysOfWeek: sortedDays(form.daysOfWeek),
+      type: form.type,
+      tasks: form.type === 'flexible' ? form.tasks : [],
+      note: form.note
     };
 
     setBusy(true);
@@ -242,6 +326,36 @@ export default function Timetable() {
       setSnackbarMessage(getErrorMessage(requestError));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function openTemplateLoader() {
+    setTemplateDialogOpen(true);
+    setTemplatesLoading(true);
+    setTemplateError('');
+    try {
+      setTemplates(await dispatch(fetchTemplates()).unwrap());
+    } catch (requestError) {
+      setTemplateError(getErrorMessage(requestError));
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }
+
+  async function handleApplyTemplate(data) {
+    setTemplateSaving(true);
+    setTemplateError('');
+    try {
+      const result = await dispatch(applyTemplate(data)).unwrap();
+      await dispatch(fetchBlocks()).unwrap();
+      setTemplateDialogOpen(false);
+      setSnackbarMessage(data.mode === 'append'
+        ? `Template applied. ${result.skipped} duplicate block(s) skipped.`
+        : 'Template replaced your timetable.');
+    } catch (requestError) {
+      setTemplateError(getErrorMessage(requestError));
+    } finally {
+      setTemplateSaving(false);
     }
   }
 
@@ -351,6 +465,33 @@ export default function Timetable() {
                   </RadioGroup>
                 </FormControl>
               )}
+              <FormControl>
+                <FormLabel>Block type</FormLabel>
+                <ToggleButtonGroup
+                  exclusive
+                  value={form.type}
+                  onChange={(_, type) => {
+                    if (!type) return;
+                    setForm((current) => ({
+                      ...current,
+                      type,
+                      tasks: type === 'flexible' && current.tasks.length === 0
+                        ? [{
+                          title: '',
+                          minutes: 30,
+                          category: current.category || 'Study'
+                        }]
+                        : current.tasks
+                    }));
+                    setFieldErrors((current) => ({ ...current, tasks: '' }));
+                  }}
+                  aria-label="Block type"
+                  size="small"
+                >
+                  <ToggleButton value="fixed">Fixed block</ToggleButton>
+                  <ToggleButton value="flexible">Flexible (task pool)</ToggleButton>
+                </ToggleButtonGroup>
+              </FormControl>
               <TextField
                 autoFocus
                 label="Title"
@@ -392,7 +533,16 @@ export default function Timetable() {
                 select
                 label="Category"
                 value={form.category}
-                onChange={(event) => updateForm('category', event.target.value)}
+                onChange={(event) => {
+                  updateForm('category', event.target.value);
+                  setForm((current) => ({
+                    ...current,
+                    tasks: current.tasks.map((task) => ({
+                      ...task,
+                      category: task.category || event.target.value || 'Study'
+                    }))
+                  }));
+                }}
                 fullWidth
               >
                 <MenuItem value=""><em>None</em></MenuItem>
@@ -400,6 +550,151 @@ export default function Timetable() {
                   <MenuItem key={category} value={category}>{category}</MenuItem>
                 ))}
               </TextField>
+              {form.type === 'flexible' && (
+                <Stack spacing={1.5}>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    justifyContent="space-between"
+                    alignItems={{ sm: 'center' }}
+                  >
+                    <Typography fontWeight={650}>Tasks</Typography>
+                    <Typography
+                      color={overAllocated ? 'error.main' : 'text.secondary'}
+                      aria-live="polite"
+                    >
+                      Planned {taskMinutes} / {blockDuration || '--'} min,{' '}
+                      {blockDuration ? Math.max(0, blockDuration - taskMinutes) : '--'} min free
+                    </Typography>
+                  </Stack>
+                  {overAllocated && (
+                    <Alert severity="error">
+                      Planned minutes exceed the block duration. Reduce task minutes or extend the block.
+                    </Alert>
+                  )}
+                  {fieldErrors.tasks && !overAllocated && (
+                    <FormHelperText error>{fieldErrors.tasks}</FormHelperText>
+                  )}
+                  {form.tasks.map((task, index) => (
+                    <Paper key={task._id || `task-${index}`} variant="outlined" sx={{ p: 1.5 }}>
+                      <Stack spacing={1.25}>
+                        <Stack
+                          direction={{ xs: 'column', sm: 'row' }}
+                          spacing={1}
+                          alignItems={{ sm: 'center' }}
+                        >
+                          <TextField
+                            label="Task title"
+                            value={task.title}
+                            onChange={(event) => updateTask(index, 'title', event.target.value)}
+                            inputProps={{ maxLength: 60 }}
+                            fullWidth
+                          />
+                          <TextField
+                            label="Minutes"
+                            type="number"
+                            value={task.minutes}
+                            onChange={(event) => updateTask(
+                              index,
+                              'minutes',
+                              event.target.value === '' ? '' : Number(event.target.value)
+                            )}
+                            inputProps={{ min: 5, max: 600, step: 5 }}
+                            sx={{ width: { xs: '100%', sm: 132 } }}
+                          />
+                          <TextField
+                            select
+                            label="Task category"
+                            value={task.category || form.category || 'Study'}
+                            onChange={(event) => updateTask(index, 'category', event.target.value)}
+                            sx={{ width: { xs: '100%', sm: 160 } }}
+                          >
+                            {categories.map((category) => (
+                              <MenuItem key={category} value={category}>{category}</MenuItem>
+                            ))}
+                          </TextField>
+                          <Stack direction="row">
+                            <Tooltip title="Move task up">
+                              <span>
+                                <IconButton
+                                  aria-label={`Move ${task.title || 'task'} up`}
+                                  disabled={index === 0}
+                                  onClick={() => moveTask(index, -1)}
+                                  size="small"
+                                >
+                                  <ArrowUpwardIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                            <Tooltip title="Move task down">
+                              <span>
+                                <IconButton
+                                  aria-label={`Move ${task.title || 'task'} down`}
+                                  disabled={index === form.tasks.length - 1}
+                                  onClick={() => moveTask(index, 1)}
+                                  size="small"
+                                >
+                                  <ArrowDownwardIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                            <Tooltip title="Remove task">
+                              <span>
+                                <IconButton
+                                  aria-label={`Remove ${task.title || 'task'}`}
+                                  disabled={form.tasks.length <= 1}
+                                  onClick={() => setForm((current) => ({
+                                    ...current,
+                                    tasks: current.tasks.filter((_, taskIndex) => taskIndex !== index)
+                                  }))}
+                                  size="small"
+                                >
+                                  <DeleteOutlineIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          </Stack>
+                        </Stack>
+                        <Stack direction="row" spacing={0.75} alignItems="center">
+                          <Typography variant="caption" color="text.secondary">
+                            Quick minutes:
+                          </Typography>
+                          {[15, 30, 45, 60].map((minutes) => (
+                            <Button
+                              key={minutes}
+                              size="small"
+                              variant={Number(task.minutes) === minutes ? 'contained' : 'outlined'}
+                              onClick={() => updateTask(index, 'minutes', minutes)}
+                            >
+                              {minutes}
+                            </Button>
+                          ))}
+                        </Stack>
+                      </Stack>
+                    </Paper>
+                  ))}
+                  <Button
+                    variant="outlined"
+                    disabled={form.tasks.length >= 12}
+                    onClick={() => setForm((current) => ({
+                      ...current,
+                      tasks: [...current.tasks, {
+                        title: '',
+                        minutes: 30,
+                        category: current.category || 'Study'
+                      }]
+                    }))}
+                  >
+                    Add task
+                  </Button>
+                </Stack>
+              )}
+              <TextField
+                label="Note (optional)"
+                value={form.note}
+                onChange={(event) => updateForm('note', event.target.value)}
+                inputProps={{ maxLength: 200 }}
+                fullWidth
+              />
               <Box>
                 <FormLabel component="legend">Color</FormLabel>
                 <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap' }}>
@@ -456,7 +751,7 @@ export default function Timetable() {
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
             <Button onClick={() => setEditorOpen(false)} disabled={busy}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={busy}>
+            <Button type="submit" variant="contained" disabled={busy || overAllocated}>
               {busy ? <CircularProgress size={20} color="inherit" /> : 'Save'}
             </Button>
           </DialogActions>
@@ -529,6 +824,14 @@ export default function Timetable() {
             >
               Clear this day
             </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
+                void openTemplateLoader();
+              }}
+            >
+              Load template...
+            </MenuItem>
           </Menu>
         </Stack>
       </Stack>
@@ -554,6 +857,10 @@ export default function Timetable() {
           <Skeleton variant="rounded" height={88} />
           <Skeleton variant="rounded" height={88} />
         </Stack>
+      ) : blocks.length === 0 ? (
+        <TemplateChooser
+          onApplied={() => setSnackbarMessage('Template added to your timetable.')}
+        />
       ) : weekOverview ? (
         <Box sx={{ overflowX: 'auto', pb: 1 }}>
           <Box
@@ -589,6 +896,7 @@ export default function Timetable() {
                       <Typography variant="caption" display="block" noWrap title={block.title}>
                         {block.title}
                       </Typography>
+                      <FlexibleTaskChips block={block} />
                     </Box>
                   ))}
                 </Stack>
@@ -621,7 +929,7 @@ export default function Timetable() {
                       xs: '88px minmax(0, 1fr) 40px',
                       sm: '115px minmax(0, 1fr) auto 40px 40px'
                     },
-                    gridTemplateRows: { xs: 'auto auto', sm: 'auto' },
+                    gridTemplateRows: { xs: 'auto auto', sm: 'auto auto' },
                     alignItems: 'center',
                     columnGap: { xs: 0.5, sm: 1.5 },
                     rowGap: { xs: 0.5, sm: 0 },
@@ -640,18 +948,24 @@ export default function Timetable() {
                   >
                     {block.startTime}–{block.endTime}
                   </Typography>
-                  <Box sx={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
-                    <Typography fontWeight={600} noWrap>{block.title}</Typography>
-                  </Box>
-                  <Chip
-                    label={block.category || 'Uncategorized'}
-                    size="small"
+                  <Box
                     sx={{
-                      gridColumn: { xs: 2, sm: 3 },
-                      gridRow: { xs: 2, sm: 1 },
-                      justifySelf: 'start'
+                      gridColumn: 2,
+                      gridRow: block.type === 'flexible' ? '1 / 3' : 1,
+                      minWidth: 0
                     }}
-                  />
+                  >
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      spacing={0.75}
+                      alignItems={{ sm: 'center' }}
+                      flexWrap="wrap"
+                    >
+                      <Typography fontWeight={600} noWrap>{block.title}</Typography>
+                      <Chip label={block.category || 'Uncategorized'} size="small" />
+                    </Stack>
+                    <FlexibleTaskChips block={block} />
+                  </Box>
                   <Tooltip title="Edit block">
                     <IconButton
                       aria-label={`Edit ${block.title}`}
@@ -703,6 +1017,17 @@ export default function Timetable() {
       </Fab>
 
       {renderEditorDialog()}
+
+      <TemplateLoaderDialog
+        open={templateDialogOpen}
+        templates={templates}
+        blocks={blocks}
+        loading={templatesLoading}
+        saving={templateSaving}
+        error={templateError}
+        onClose={() => setTemplateDialogOpen(false)}
+        onApply={handleApplyTemplate}
+      />
 
       <Dialog
         open={copyDialogOpen}

@@ -4,6 +4,7 @@ import blocksReducer from '../features/blocks/blocksSlice.js';
 import goalsReducer from '../features/goals/goalsSlice.js';
 import logsReducer from '../features/logs/logsSlice.js';
 import reportsReducer from '../features/reports/reportsSlice.js';
+import sessionsReducer from '../features/sessions/sessionsSlice.js';
 import todosReducer from '../features/todos/todosSlice.js';
 
 const appReducer = combineReducers({
@@ -12,7 +13,8 @@ const appReducer = combineReducers({
   logs: logsReducer,
   todos: todosReducer,
   goals: goalsReducer,
-  reports: reportsReducer
+  reports: reportsReducer,
+  sessions: sessionsReducer
 });
 
 function rootReducer(state, action) {

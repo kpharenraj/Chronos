@@ -1,6 +1,13 @@
 import mongoose from 'mongoose';
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+const categories = ['Routine', 'College', 'Fitness', 'Study', 'Leisure'];
+
+const taskSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true, maxlength: 60 },
+  minutes: { type: Number, required: true, min: 5, max: 600, validate: Number.isInteger },
+  category: { type: String, enum: categories }
+});
 
 const timeBlockSchema = new mongoose.Schema(
   {
@@ -15,13 +22,27 @@ const timeBlockSchema = new mongoose.Schema(
     endTime: { type: String, match: timePattern },
     category: {
       type: String,
-      enum: ['Routine', 'College', 'Fitness', 'Study', 'Leisure']
+      enum: categories
     },
     daysOfWeek: [{ type: Number, min: 0, max: 6 }],
-    color: { type: String, default: '#1976d2' }
+    color: { type: String, default: '#1976d2' },
+    type: { type: String, enum: ['fixed', 'flexible'], default: 'fixed' },
+    tasks: { type: [taskSchema], default: [] },
+    note: { type: String, maxlength: 200 }
   },
   { timestamps: true }
 );
+
+timeBlockSchema.pre('validate', function setTaskCategoryAndValidateType() {
+  for (const task of this.tasks || []) {
+    if (!task.category && this.category) {
+      task.category = this.category;
+    }
+  }
+  if (this.type === 'fixed' && this.tasks?.length) {
+    this.invalidate('tasks', 'Fixed blocks cannot contain tasks');
+  }
+});
 
 const TimeBlock = mongoose.model('TimeBlock', timeBlockSchema);
 

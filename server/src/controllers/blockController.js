@@ -1,6 +1,71 @@
 import { BlockLog, TimeBlock } from '../models/index.js';
 
-const blockFields = ['title', 'startTime', 'endTime', 'category', 'daysOfWeek', 'color'];
+const blockFields = [
+  'title', 'startTime', 'endTime', 'category', 'daysOfWeek', 'color',
+  'type', 'tasks', 'note'
+];
+const categories = ['Routine', 'College', 'Fitness', 'Study', 'Leisure'];
+
+function getDurationMinutes(startTime, endTime) {
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  return (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+}
+
+export function validateBlockData(data) {
+  if (data.type !== 'fixed' && data.type !== 'flexible') {
+    return 'type must be fixed or flexible';
+  }
+  if (data.note != null && (typeof data.note !== 'string' || data.note.length > 200)) {
+    return 'note must be a string of at most 200 characters';
+  }
+  const tasks = data.tasks === undefined ? [] : data.tasks;
+  if (!Array.isArray(tasks)) {
+    return 'tasks must be an array';
+  }
+  if (data.type === 'fixed' && tasks.length > 0) {
+    return 'Fixed blocks cannot contain tasks';
+  }
+  if (data.type === 'flexible' && (tasks.length < 1 || tasks.length > 12)) {
+    return 'Flexible blocks must contain between 1 and 12 tasks';
+  }
+  for (const task of tasks) {
+    if (!task || typeof task.title !== 'string' || !task.title.trim()
+      || task.title.trim().length > 60) {
+      return 'Each task title is required and must be at most 60 characters';
+    }
+    if (!Number.isInteger(task.minutes) || task.minutes < 5 || task.minutes > 600) {
+      return 'Each task minutes value must be an integer from 5 to 600';
+    }
+    if (task.category != null && !categories.includes(task.category)) {
+      return 'Task category is invalid';
+    }
+    task.title = task.title.trim();
+    if (!task.category && data.category) {
+      task.category = data.category;
+    }
+  }
+  if (data.type === 'flexible' && data.startTime && data.endTime) {
+    const duration = getDurationMinutes(data.startTime, data.endTime);
+    const total = tasks.reduce((sum, task) => sum + task.minutes, 0);
+    if (total > duration) {
+      return `Task minutes (${total}) exceed block duration (${duration})`;
+    }
+  }
+  data.tasks = tasks;
+  return null;
+}
+
+function validateUpdatedBlock(existingBlock, data) {
+  const combined = {
+    ...existingBlock.toObject(),
+    ...data,
+    tasks: Object.hasOwn(data, 'tasks') ? data.tasks : (existingBlock.tasks || []).map(
+      (task) => task.toObject()
+    )
+  };
+  return validateBlockData(combined);
+}
 
 function pickFields(source, fields) {
   const body = source ?? {};
@@ -61,6 +126,11 @@ export async function getBlocks(req, res, next) {
 export async function createBlock(req, res, next) {
   try {
     const data = pickFields(req.body, blockFields);
+    data.type ??= 'fixed';
+    const validationMessage = validateBlockData(data);
+    if (validationMessage) {
+      return res.status(400).json({ message: validationMessage });
+    }
     const candidates = await TimeBlock.find({
       user: req.user._id,
       daysOfWeek: { $in: data.daysOfWeek }
@@ -91,6 +161,10 @@ export async function updateBlock(req, res, next) {
     }
 
     const updatedValues = { ...existingBlock.toObject(), ...data };
+    const validationMessage = validateUpdatedBlock(existingBlock, data);
+    if (validationMessage) {
+      return res.status(400).json({ message: validationMessage });
+    }
     if (updatedValues.endTime <= updatedValues.startTime) {
       return res.status(400).json({ message: 'endTime must be after startTime' });
     }

@@ -101,12 +101,27 @@ All API responses are JSON. Except for `GET /api/health`, routes require `Author
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/blocks` | List the authenticated user's timetable blocks. |
-| `POST` | `/api/blocks` | Create a block. |
-| `PUT` | `/api/blocks/:id` | Update a block. |
+| `POST` | `/api/blocks` | Create a fixed block, or a flexible block with `type: "flexible"` and 1-12 tasks. Task minutes cannot exceed the block duration. |
+| `PUT` | `/api/blocks/:id` | Update a block, including its `type`, `tasks`, and optional `note`. |
 | `DELETE` | `/api/blocks/:id` | Delete a block and its associated logs. |
 | `POST` | `/api/blocks/copy-day` | Copy a weekday schedule; body includes `{ fromDay, toDays, replace }`. |
 | `POST` | `/api/blocks/clear-day` | Remove a weekday from the user's blocks; body `{ day }`. |
 | `POST` | `/api/blocks/:id/split` | Split one weekday out of a block; body `{ day }`. |
+
+### Templates and task sessions
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/templates` | List available timetable templates. |
+| `POST` | `/api/templates/apply` | Apply `{ template, mode: "append" | "replace", confirm }`. Replacement requires `confirm: true` and returns removed blocks; existing logs and task sessions are retained. |
+| `GET` | `/api/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD&block=<id>` | List the authenticated user's task sessions. |
+| `POST` | `/api/sessions/start` | Start or resume `{ date, block, taskId }`; another active session is paused automatically. |
+| `POST` | `/api/sessions/:id/pause` | Pause an active task session. |
+| `POST` | `/api/sessions/:id/resume` | Resume a paused task session. |
+| `POST` | `/api/sessions/:id/complete` | Complete a task session. |
+| `POST` | `/api/sessions/:id/skip` | Skip a task session with `{ reason }`. |
+
+Task sessions retain task title, planned duration, and category snapshots. Active timers use server time and are capped at the planned duration. Flexible-block statistics report fractional progress.
 
 ### Logs and todos
 
@@ -133,3 +148,5 @@ All API responses are JSON. Except for `GET /api/health`, routes require `Author
 | `GET` | `/api/stats?from=YYYY-MM-DD&to=YYYY-MM-DD` | Get daily completion, category totals, streaks, and overall totals. Date parameters default to the last seven days when omitted. |
 
 All protected data queries are scoped to the authenticated user.
+
+Run the server integration tests with `cd server && npm test`. To migrate older block documents, set `MONGO_URI` and run `npm run migrate:flexible-blocks`; add `-- --dry-run` to report the number of documents that would change without writing.

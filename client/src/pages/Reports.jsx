@@ -81,6 +81,16 @@ function getAverageCompletion(daily = []) {
   return Math.round(daily.reduce((total, item) => total + Number(item.percent || 0), 0) / daily.length);
 }
 
+function getDailyPercent(item) {
+  if (item.progress === undefined || item.progress === null) {
+    return Number(item.percent) || 0;
+  }
+  const scheduled = Number(item.scheduled) || 0;
+  return scheduled > 0
+    ? Math.round((Number(item.progress) / scheduled) * 100)
+    : 0;
+}
+
 function formatDay(date, format = 'MMM D') {
   return dayjs(date).format(format);
 }
@@ -185,10 +195,31 @@ export default function Reports() {
   const chartDaily = useMemo(
     () => daily.map((item) => ({
       ...item,
+      percent: getDailyPercent(item),
       label: formatDay(item.date, 'ddd D')
     })),
     [daily]
   );
+  const taskMinuteTotals = useMemo(() => {
+    const flexibleBlocks = new Map(
+      blocks
+        .filter((block) => block.type === 'flexible')
+        .map((block) => [String(block._id), block])
+    );
+    return daily.reduce((totals, day) => {
+      for (const progress of day.blocks || []) {
+        const block = flexibleBlocks.get(String(progress.block));
+        if (!block) continue;
+        const planned = (block.tasks || []).reduce(
+          (sum, task) => sum + Number(task.minutes || 0),
+          0
+        );
+        totals.planned += planned;
+        totals.done += Math.round(planned * Number(progress.progress || 0));
+      }
+      return totals;
+    }, { done: 0, planned: 0 });
+  }, [blocks, daily]);
   const chartReviews = useMemo(
     () => reviews.map((review) => ({
       ...review,
@@ -223,7 +254,8 @@ export default function Reports() {
       ...item,
       week: Math.floor(index / 7),
       weekday: (firstWeekday + index) % 7,
-      color: getHeatmapColor(Number(item.percent) || 0)
+      percent: getDailyPercent(item),
+      color: getHeatmapColor(getDailyPercent(item))
     }));
   }, [heatmapData]);
   const hasActivity = Boolean(
@@ -313,7 +345,7 @@ export default function Reports() {
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
+          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
           gap: 2
         }}
       >
@@ -334,11 +366,15 @@ export default function Reports() {
             />
             <MetricCard
               label="Average completion"
-              value={`${getAverageCompletion(daily)}%`}
+              value={`${getAverageCompletion(chartDaily)}%`}
             />
             <MetricCard
               label="Blocks done"
               value={totals.done ?? 0}
+            />
+            <MetricCard
+              label="Flexible task minutes"
+              value={`${taskMinuteTotals.done} / ${taskMinuteTotals.planned} min`}
             />
           </>
         )}
@@ -392,7 +428,7 @@ export default function Reports() {
           )}
         </ChartCard>
 
-        <ChartCard title="Blocks done by category">
+        <ChartCard title="Completed tasks and blocks by category">
           {loading ? (
             <ChartSkeleton />
           ) : categories.length === 0 ? (

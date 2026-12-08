@@ -17,6 +17,30 @@ export const fetchBlocks = createAsyncThunk(
   }
 );
 
+export const fetchTemplates = createAsyncThunk(
+  'blocks/fetchTemplates',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await api.get('/templates');
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  }
+);
+
+export const applyTemplate = createAsyncThunk(
+  'blocks/applyTemplate',
+  async (data, { rejectWithValue }) => {
+    try {
+      const response = await api.post('/templates/apply', data);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  }
+);
+
 export const createBlock = createAsyncThunk(
   'blocks/createBlock',
   async (data, { rejectWithValue }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchBlocks } from '../features/blocks/blocksSlice.js';
@@ -47,6 +47,7 @@ export default function useBlockNotifications() {
   const now = useNow();
   const { items: allBlocks } = useSelector((state) => state.blocks);
   const { items: allLogs } = useSelector((state) => state.logs);
+  const taskSessions = useSelector((state) => state.sessions?.items || []);
   const today = now.format('YYYY-MM-DD');
   const weekday = now.day();
   const [permission, setPermission] = useState(getNotificationPermission);
@@ -55,6 +56,7 @@ export default function useBlockNotifications() {
   const notificationIdRef = useRef(0);
   const blocksRequestedRef = useRef(false);
   const requestedLogDateRef = useRef(null);
+  const taskStatusesRef = useRef(new Map());
   const blocks = useMemo(
     () => allBlocks
       .filter((block) => block.daysOfWeek?.includes(weekday))
@@ -70,6 +72,30 @@ export default function useBlockNotifications() {
     ),
     [allLogs, today]
   );
+  const queueNotification = useCallback((eventKey, message) => {
+    const fired = firedRef.current.date === today
+      ? firedRef.current.entries
+      : new Set();
+    if (fired.has(eventKey)) return;
+    fired.add(eventKey);
+    firedRef.current = { date: today, entries: fired };
+    localStorage.setItem(`notified:${today}`, JSON.stringify([...fired]));
+
+    if (permission === 'granted') {
+      try {
+        new window.Notification(message);
+      } catch (error) {
+        console.error('Could not display browser notification', error);
+      }
+    }
+
+    notificationIdRef.current += 1;
+    setNotificationQueue((current) => [
+      ...current,
+      { id: notificationIdRef.current, message }
+    ]);
+    playBeep();
+  }, [permission, today]);
 
   useEffect(() => {
     if (blocksRequestedRef.current) {
@@ -101,34 +127,10 @@ export default function useBlockNotifications() {
 
   useEffect(() => {
     const nowMs = now.valueOf();
-    const fired = firedRef.current.date === today
-      ? firedRef.current.entries
-      : new Set();
 
     function notify(block, type, message) {
       const eventKey = `${String(block._id)}:${type}`;
-      if (fired.has(eventKey)) {
-        return;
-      }
-
-      fired.add(eventKey);
-      firedRef.current = { date: today, entries: fired };
-      localStorage.setItem(`notified:${today}`, JSON.stringify([...fired]));
-
-      if (permission === 'granted') {
-        try {
-          new window.Notification(message);
-        } catch (error) {
-          console.error('Could not display browser notification', error);
-        }
-      }
-
-      notificationIdRef.current += 1;
-      setNotificationQueue((current) => [
-        ...current,
-        { id: notificationIdRef.current, message }
-      ]);
-      playBeep();
+      queueNotification(eventKey, message);
     }
 
     blocks.forEach((block) => {
@@ -144,14 +146,32 @@ export default function useBlockNotifications() {
         notify(block, 'start-5', `Starting in 5 minutes: ${block.title}`);
       }
       if (startIn <= 0 && endIn > 0) {
-        notify(block, 'start', `Time for ${block.title}`);
+        notify(
+          block,
+          'start',
+          block.type === 'flexible'
+            ? `Pick your first task: ${block.title}`
+            : `Time for ${block.title}`
+        );
       }
       const log = logsByBlock.get(String(block._id));
       if ((!log || log.status === 'pending') && endIn > 0 && endIn <= fiveMinutes) {
         notify(block, 'end-5', `${block.title} ends in 5 minutes`);
       }
     });
-  }, [blocks, logsByBlock, now, permission, today]);
+  }, [blocks, logsByBlock, now, queueNotification, today]);
+
+  useEffect(() => {
+    const nextStatuses = new Map();
+    for (const session of taskSessions) {
+      const id = String(session._id);
+      if (taskStatusesRef.current.get(id) === 'active' && session.status === 'done') {
+        queueNotification(`session:${id}:task-end`, 'Pick your next task');
+      }
+      nextStatuses.set(id, session.status);
+    }
+    taskStatusesRef.current = nextStatuses;
+  }, [queueNotification, taskSessions]);
 
   async function requestPermission() {
     if (!('Notification' in window)) {

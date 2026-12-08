@@ -2,7 +2,8 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import DoneOutlinedIcon from '@mui/icons-material/DoneOutlined';
 import SkipNextOutlinedIcon from '@mui/icons-material/SkipNextOutlined';
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined';
-import { useEffect, useMemo } from 'react';
+import dayjs from 'dayjs';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
@@ -13,10 +14,15 @@ import {
   CardContent,
   Checkbox,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   LinearProgress,
   Skeleton,
   Snackbar,
   Stack,
+  TextField,
   Typography
 } from '@mui/material';
 import {
@@ -34,11 +40,87 @@ import {
   setLog
 } from '../features/logs/logsSlice.js';
 import PomodoroTimer from '../components/PomodoroTimer.jsx';
+import TaskPickerDialog from '../components/TaskPickerDialog.jsx';
+import TemplateChooser from '../components/TemplateChooser.jsx';
 import useNow from '../hooks/useNow.js';
 import { formatDuration, getBlockState, toMinutes } from '../utils/time.js';
 import { isGoalComplete, sortGoals } from '../utils/goals.js';
 import { formatTodoDate, sortTodos } from '../utils/todos.js';
 import { getDailyQuote } from '../utils/quotes.js';
+import { primeAudio } from '../utils/beep.js';
+import {
+  clearSessionMutationError,
+  completeSession,
+  fetchSessions,
+  pauseSession,
+  resumeSession,
+  skipSession,
+  startSession
+} from '../features/sessions/sessionsSlice.js';
+import { getSessionRemainingSeconds } from '../features/sessions/sessionUtils.js';
+
+function getTaskSession(blockId, taskId, sessions, date) {
+  return sessions.find((session) => (
+    session.date === date
+    && String(session.block) === String(blockId)
+    && String(session.taskId) === String(taskId)
+  ));
+}
+
+function getFlexibleProgress(block, sessions, date) {
+  const tasks = block.tasks || [];
+  const plannedMinutes = tasks.reduce((total, task) => total + Number(task.minutes || 0), 0);
+  const completedMinutes = tasks.reduce((total, task) => (
+    total + (getTaskSession(block._id, task._id, sessions, date)?.status === 'done'
+      ? Number(task.minutes || 0)
+      : 0)
+  ), 0);
+  return {
+    plannedMinutes,
+    completedMinutes,
+    progress: plannedMinutes ? Math.min(1, completedMinutes / plannedMinutes) : 0
+  };
+}
+
+function getFlexibleBlockState(block, log, sessions, date, now) {
+  const progress = getFlexibleProgress(block, sessions, date);
+  if (progress.progress >= 1) return 'done';
+  if (log?.status === 'skipped') return 'skipped';
+  const currentMinutes = now.hour() * 60 + now.minute() + now.second() / 60;
+  const start = toMinutes(block.startTime);
+  const end = toMinutes(block.endTime);
+  if (currentMinutes >= start && currentMinutes < end) return 'current';
+  return currentMinutes >= end ? 'missed' : 'upcoming';
+}
+
+function getTaskTimelineStatus(session, blockEnded) {
+  if (session?.status === 'done') return 'Done';
+  if (session?.status === 'skipped') return 'Skipped';
+  if (blockEnded) return 'Missed';
+  if (session?.status === 'active') return 'In progress';
+  if (session?.status === 'paused') return 'Paused';
+  return 'Pending';
+}
+
+function getTaskStatusColor(status) {
+  if (status === 'Done') return 'success';
+  if (status === 'Missed') return 'error';
+  if (status === 'In progress') return 'primary';
+  if (status === 'Skipped') return 'default';
+  return 'default';
+}
+
+function formatTaskClock(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remaining = seconds % 60;
+  const formattedMinutes = String(minutes).padStart(2, '0');
+  const formattedSeconds = String(remaining).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${formattedMinutes}:${formattedSeconds}`
+    : `${formattedMinutes}:${formattedSeconds}`;
+}
 
 function getStatusChip(state) {
   if (state === 'done') {
@@ -95,6 +177,13 @@ export default function Today() {
     pendingByKey
   } = useSelector((state) => state.logs);
   const {
+    items: sessions,
+    loading: sessionsLoading,
+    error: sessionsError,
+    mutationError: sessionMutationError,
+    mutationLoading: sessionMutationLoading
+  } = useSelector((state) => state.sessions);
+  const {
     items: todos,
     loading: todosLoading,
     mutationError: todoMutationError,
@@ -107,6 +196,11 @@ export default function Today() {
     mutationError: goalMutationError,
     pendingById: pendingGoalById
   } = useSelector((state) => state.goals);
+  const [timerNowMs, setTimerNowMs] = useState(() => Date.now());
+  const [suppressPicker, setSuppressPicker] = useState(false);
+  const [skipTarget, setSkipTarget] = useState(null);
+  const [skipReason, setSkipReason] = useState('');
+  const completionRequestedRef = useRef(null);
   const today = now.format('YYYY-MM-DD');
   const weekday = now.day();
   const currentMinutes = now.hour() * 60 + now.minute() + now.second() / 60;
@@ -135,29 +229,85 @@ export default function Today() {
     ),
     [logs, today]
   );
+  const currentBlock = blocks.find((block) => (
+    toMinutes(block.startTime) <= currentMinutes
+    && currentMinutes < toMinutes(block.endTime)
+  ));
+  const nextBlock = blocks.find((block) => toMinutes(block.startTime) > currentMinutes);
 
   useEffect(() => {
     dispatch(fetchTodos());
     dispatch(fetchGoals());
   }, [dispatch]);
 
-  const doneCount = blocks.filter(
-    (block) => logsByBlock.get(String(block._id))?.status === 'done'
-  ).length;
-  const completionPercent = blocks.length
-    ? Math.round((doneCount / blocks.length) * 100)
+  useEffect(() => {
+    dispatch(fetchSessions({ from: today, to: today }));
+  }, [dispatch, today]);
+
+  useEffect(() => {
+    setSuppressPicker(false);
+  }, [currentBlock?._id, today]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setTimerNowMs(Date.now()), 1000);
+    return () => clearInterval(intervalId);
+  }, []);
+
+  const todaySessions = sessions.filter((session) => session.date === today);
+  const currentBlockSessions = currentBlock
+    ? todaySessions.filter((session) => String(session.block) === String(currentBlock._id))
+    : [];
+  const activeSession = currentBlockSessions.find((session) => session.status === 'active');
+  const pausedSession = currentBlockSessions
+    .filter((session) => session.status === 'paused')
+    .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))[0];
+  const displaySession = activeSession || (suppressPicker ? pausedSession : null);
+  const remainingTasks = currentBlock?.type === 'flexible'
+    ? (currentBlock.tasks || []).filter((task) => {
+      const session = getTaskSession(currentBlock._id, task._id, todaySessions, today);
+      return !['done', 'skipped'].includes(session?.status);
+    })
+    : [];
+  const pickerOpen = Boolean(
+    currentBlock?.type === 'flexible'
+    && remainingTasks.length > 0
+    && !activeSession
+    && !suppressPicker
+    && !sessionsLoading
+  );
+  const remainingSeconds = displaySession
+    ? getSessionRemainingSeconds(displaySession, dayjs(timerNowMs))
     : 0;
-  const currentBlock = blocks.find((block) => (
-    toMinutes(block.startTime) <= currentMinutes
-    && currentMinutes < toMinutes(block.endTime)
+
+  useEffect(() => {
+    if (!activeSession || remainingSeconds > 0
+      || completionRequestedRef.current === activeSession._id) {
+      return;
+    }
+    completionRequestedRef.current = activeSession._id;
+    dispatch(completeSession({ id: activeSession._id }))
+      .unwrap()
+      .then(() => setSuppressPicker(false))
+      .catch(() => {});
+  }, [activeSession, dispatch, remainingSeconds]);
+
+  const blockProgressValues = blocks.map((block) => (
+    block.type === 'flexible'
+      ? getFlexibleProgress(block, todaySessions, today).progress
+      : logsByBlock.get(String(block._id))?.status === 'done' ? 1 : 0
   ));
-  const nextBlock = blocks.find((block) => toMinutes(block.startTime) > currentMinutes);
+  const progressTotal = blockProgressValues.reduce((total, value) => total + value, 0);
+  const doneCount = blockProgressValues.filter((progress) => progress >= 1).length;
+  const completionPercent = blocks.length
+    ? Math.round((progressTotal / blocks.length) * 100)
+    : 0;
   const errorMessage = [
     blocksError && `Blocks: ${blocksError}`,
     logsError && `Logs: ${logsError}`,
-    goalsError && `Goals: ${goalsError}`
+    goalsError && `Goals: ${goalsError}`,
+    sessionsError && `Task sessions: ${sessionsError}`
   ].filter(Boolean).join(' ');
-  const isLoading = blocksLoading || logsLoading;
+  const isLoading = blocksLoading || logsLoading || sessionsLoading;
 
   function updateLog(block, status) {
     const existingLog = logsByBlock.get(String(block._id));
@@ -167,6 +317,74 @@ export default function Today() {
       status,
       note: existingLog?.note || ''
     }));
+  }
+
+  async function handleChooseTask(task) {
+    primeAudio();
+    try {
+      await dispatch(startSession({
+        date: today,
+        block: currentBlock._id,
+        taskId: task._id
+      })).unwrap();
+      setSuppressPicker(false);
+    } catch {
+      // The session slice exposes the server error.
+    }
+  }
+
+  async function handleSkipPickerTask(task, reason) {
+    try {
+      const started = await dispatch(startSession({
+        date: today,
+        block: currentBlock._id,
+        taskId: task._id
+      })).unwrap();
+      await dispatch(skipSession({ id: started._id, reason })).unwrap();
+      setSuppressPicker(false);
+    } catch {
+      // The session slice exposes the server error.
+    }
+  }
+
+  async function handlePauseResume() {
+    if (!displaySession) return;
+    try {
+      if (displaySession.status === 'active') {
+        await dispatch(pauseSession({ id: displaySession._id })).unwrap();
+        setSuppressPicker(true);
+      } else {
+        await dispatch(resumeSession({ id: displaySession._id })).unwrap();
+        setSuppressPicker(false);
+      }
+    } catch {
+      // The session slice exposes the server error.
+    }
+  }
+
+  async function handleCompleteTask() {
+    if (!displaySession) return;
+    try {
+      await dispatch(completeSession({ id: displaySession._id })).unwrap();
+      setSuppressPicker(false);
+    } catch {
+      // The session slice exposes the server error.
+    }
+  }
+
+  async function handleSkipTask() {
+    if (!displaySession || !skipReason.trim()) return;
+    try {
+      await dispatch(skipSession({
+        id: displaySession._id,
+        reason: skipReason.trim()
+      })).unwrap();
+      setSkipTarget(null);
+      setSkipReason('');
+      setSuppressPicker(false);
+    } catch {
+      // The session slice exposes the server error.
+    }
   }
 
   return (
@@ -205,6 +423,7 @@ export default function Today() {
       </Box>
 
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
+      {!isLoading && allBlocks.length === 0 && <TemplateChooser />}
       {isLoading ? (
         <LoadingView />
       ) : (
@@ -215,7 +434,7 @@ export default function Today() {
                 <Stack direction="row" justifyContent="space-between" alignItems="baseline">
                   <Typography variant="h6">Today&apos;s progress</Typography>
                   <Typography color="text.secondary">
-                    {doneCount} of {blocks.length} blocks done ({completionPercent}%)
+                    {doneCount} blocks fully done · {completionPercent}% weighted progress
                   </Typography>
                 </Stack>
                 <LinearProgress variant="determinate" value={completionPercent} />
@@ -279,7 +498,148 @@ export default function Today() {
             </Card>
           </Box>
 
-          <PomodoroTimer isStudy={currentBlock?.category === 'Study'} />
+          {currentBlock?.type === 'flexible' && (() => {
+            const progress = getFlexibleProgress(currentBlock, todaySessions, today);
+            return (
+              <Card variant="outlined">
+                <CardContent>
+                  <Stack spacing={1.5}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                      <Typography variant="h6">Task pool progress</Typography>
+                      <Typography color="text.secondary">
+                        {progress.completedMinutes} / {progress.plannedMinutes} min done
+                      </Typography>
+                    </Stack>
+                    <Stack
+                      direction="row"
+                      role="img"
+                      aria-label="Segmented task progress"
+                      sx={{ height: 12, overflow: 'hidden', borderRadius: 6, bgcolor: 'action.hover' }}
+                    >
+                      {(currentBlock.tasks || []).map((task) => {
+                        const taskSession = getTaskSession(
+                          currentBlock._id,
+                          task._id,
+                          todaySessions,
+                          today
+                        );
+                        const status = taskSession?.status;
+                        const color = status === 'done'
+                          ? 'success.main'
+                          : status === 'active'
+                            ? 'primary.main'
+                            : status === 'skipped'
+                              ? 'text.disabled'
+                              : 'divider';
+                        return (
+                          <Box
+                            key={task._id}
+                            title={`${task.title}: ${task.minutes} min`}
+                            sx={{
+                              flex: `${task.minutes} 1 0%`,
+                              bgcolor: color,
+                              borderRight: 1,
+                              borderColor: 'background.paper'
+                            }}
+                          />
+                        );
+                      })}
+                    </Stack>
+                    <Stack spacing={0.75}>
+                      {(currentBlock.tasks || []).map((task) => {
+                        const taskSession = getTaskSession(
+                          currentBlock._id,
+                          task._id,
+                          todaySessions,
+                          today
+                        );
+                        const blockEnded = currentMinutes >= toMinutes(currentBlock.endTime);
+                        const status = getTaskTimelineStatus(taskSession, blockEnded);
+                        return (
+                          <Stack
+                            key={task._id}
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="center"
+                            spacing={1}
+                          >
+                            <Typography>{task.title} · {task.minutes} min</Typography>
+                            <Chip
+                              label={status}
+                              color={getTaskStatusColor(status)}
+                              size="small"
+                              variant={status === 'Pending' || status === 'Paused' ? 'outlined' : 'filled'}
+                            />
+                          </Stack>
+                        );
+                      })}
+                    </Stack>
+                  </Stack>
+                </CardContent>
+              </Card>
+            );
+          })()}
+
+          {displaySession && (
+            <Card variant="outlined" aria-label="Active task card">
+              <CardContent>
+                <Stack spacing={2} alignItems="center">
+                  <Typography variant="overline" color="text.secondary">
+                    {displaySession.status === 'active' ? 'Active task' : 'Paused task'}
+                  </Typography>
+                  <Typography variant="h5" fontWeight={700} textAlign="center">
+                    {displaySession.taskTitle}
+                  </Typography>
+                  <Typography
+                    variant="h2"
+                    aria-label="Task time remaining"
+                    sx={{ fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {formatTaskClock(remainingSeconds)}
+                  </Typography>
+                  <LinearProgress
+                    variant="determinate"
+                    sx={{ width: '100%', maxWidth: 420 }}
+                    value={Math.min(100, Math.max(
+                      0,
+                      ((displaySession.plannedMinutes * 60 - remainingSeconds)
+                        / (displaySession.plannedMinutes * 60)) * 100
+                    ))}
+                  />
+                  <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center">
+                    <Button
+                      variant="contained"
+                      disabled={sessionMutationLoading}
+                      onClick={handlePauseResume}
+                    >
+                      {displaySession.status === 'active' ? 'Pause' : 'Resume'}
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      disabled={sessionMutationLoading}
+                      onClick={handleCompleteTask}
+                    >
+                      Done early
+                    </Button>
+                    <Button
+                      color="warning"
+                      disabled={sessionMutationLoading}
+                      onClick={() => {
+                        setSkipTarget(displaySession);
+                        setSkipReason('');
+                      }}
+                    >
+                      Skip
+                    </Button>
+                  </Stack>
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+
+          {currentBlock?.type !== 'flexible' && currentBlock?.category === 'Study' && (
+            <PomodoroTimer isStudy />
+          )}
 
           <Box>
             <Typography variant="h5" component="h2" fontWeight={650} sx={{ mb: 2 }}>
@@ -297,7 +657,12 @@ export default function Today() {
               <Stack spacing={1.5}>
                 {blocks.map((block) => {
                   const log = logsByBlock.get(String(block._id));
-                  const status = getBlockState(block, log, now);
+                  const blockSessions = todaySessions.filter(
+                    (session) => String(session.block) === String(block._id)
+                  );
+                  const status = block.type === 'flexible'
+                    ? getFlexibleBlockState(block, log, todaySessions, today, now)
+                    : getBlockState(block, log, now);
                   const isCurrent = (
                     toMinutes(block.startTime) <= currentMinutes
                     && currentMinutes < toMinutes(block.endTime)
@@ -306,6 +671,12 @@ export default function Today() {
                   const logKey = `${today}:${String(block._id)}`;
                   const isSaving = Boolean(pendingByKey[logKey]);
                   const blockColor = block.color || '#8b9cff';
+                  const blockEnded = currentMinutes >= toMinutes(block.endTime);
+                  const unfinishedTasks = block.type === 'flexible'
+                    ? (block.tasks || []).filter((task) => !['done', 'skipped'].includes(
+                      getTaskSession(block._id, task._id, todaySessions, today)?.status
+                    ))
+                    : [];
                   const textColor = status === 'done'
                     ? 'text.disabled'
                     : status === 'skipped'
@@ -354,8 +725,35 @@ export default function Today() {
                                 size="small"
                                 variant="outlined"
                               />
+                              {block.type === 'flexible' && (
+                                <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                                  {(block.tasks || []).map((task) => {
+                                    const session = getTaskSession(
+                                      block._id,
+                                      task._id,
+                                      blockSessions,
+                                      today
+                                    );
+                                    const taskStatus = getTaskTimelineStatus(session, blockEnded);
+                                    return (
+                                      <Chip
+                                        key={task._id}
+                                        label={`${task.title} · ${task.minutes}m · ${taskStatus}`}
+                                        size="small"
+                                        color={getTaskStatusColor(taskStatus)}
+                                        variant="outlined"
+                                      />
+                                    );
+                                  })}
+                                </Stack>
+                              )}
                             </Stack>
                           </Box>
+                          {block.type === 'flexible' && blockEnded && unfinishedTasks.length > 0 && (
+                            <Alert severity="warning" sx={{ width: '100%' }}>
+                              Unfinished tasks: {unfinishedTasks.map((task) => task.title).join(', ')}
+                            </Alert>
+                          )}
                           {getStatusChip(status)}
                           <Stack direction="row" spacing={0.5}>
                             <Button
@@ -537,6 +935,54 @@ export default function Today() {
         </>
       )}
 
+      <TaskPickerDialog
+        open={pickerOpen}
+        blockTitle={currentBlock?.title || ''}
+        tasks={remainingTasks}
+        busy={sessionMutationLoading}
+        onChoose={handleChooseTask}
+        onSkip={handleSkipPickerTask}
+      />
+
+      <Dialog
+        open={Boolean(skipTarget)}
+        onClose={() => {
+          if (!sessionMutationLoading) setSkipTarget(null);
+        }}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Skip {skipTarget?.taskTitle}?</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            label="Reason"
+            value={skipReason}
+            onChange={(event) => setSkipReason(event.target.value)}
+            multiline
+            minRows={2}
+            fullWidth
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => setSkipTarget(null)}
+            disabled={sessionMutationLoading}
+          >
+            Cancel
+          </Button>
+          <Button
+            color="warning"
+            variant="contained"
+            onClick={handleSkipTask}
+            disabled={sessionMutationLoading || !skipReason.trim()}
+          >
+            Record skip
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={Boolean(mutationError)}
         autoHideDuration={6000}
@@ -574,6 +1020,19 @@ export default function Today() {
           onClose={() => dispatch(clearGoalMutationError())}
         >
           {goalMutationError}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        open={Boolean(sessionMutationError)}
+        autoHideDuration={6000}
+        onClose={() => dispatch(clearSessionMutationError())}
+      >
+        <Alert
+          severity="error"
+          variant="filled"
+          onClose={() => dispatch(clearSessionMutationError())}
+        >
+          {sessionMutationError}
         </Alert>
       </Snackbar>
     </Stack>

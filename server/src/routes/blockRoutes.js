@@ -95,6 +95,12 @@ router.post(
       .withMessage('category is invalid'),
     daysValidator(true),
     body('color').optional().isString().withMessage('color must be a string'),
+    body('type').optional().isIn(['fixed', 'flexible'])
+      .withMessage('type must be fixed or flexible'),
+    body('tasks').optional().isArray().withMessage('tasks must be an array'),
+    body('note').optional({ nullable: true }).isString()
+      .withMessage('note must be a string').bail().isLength({ max: 200 })
+      .withMessage('note must be at most 200 characters'),
     validateRequest
   ],
   createBlock
@@ -112,6 +118,12 @@ router.put(
       .withMessage('category is invalid'),
     daysValidator(false),
     body('color').optional().isString().withMessage('color must be a string'),
+    body('type').optional().isIn(['fixed', 'flexible'])
+      .withMessage('type must be fixed or flexible'),
+    body('tasks').optional().isArray().withMessage('tasks must be an array'),
+    body('note').optional({ nullable: true }).isString()
+      .withMessage('note must be a string').bail().isLength({ max: 200 })
+      .withMessage('note must be at most 200 characters'),
     validateRequest
   ],
   updateBlock

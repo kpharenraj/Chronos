@@ -2,7 +2,6 @@ import bcrypt from 'bcryptjs';
 import { validationResult } from 'express-validator';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/index.js';
-import { seedTimetable } from '../utils/seedTimetable.js';
 
 const invalidCredentialsMessage = 'Invalid email or password';
 
@@ -52,8 +51,6 @@ export async function register(req, res, next) {
       email: normalizedEmail,
       password: hashedPassword
     });
-
-    await seedTimetable(user._id);
 
     return res.status(201).json({
       token: createToken(user),
