@@ -111,6 +111,7 @@ describe('date utilities', () => {
 describe('timezone-aware API behavior', () => {
   it('returns timezone metadata and accepts only valid timezone updates', async () => {
     expect(user.timeFormat).toBe('12h');
+    expect(user.themeMode).toBe('system');
     const invalidRegistration = await request(app)
       .post('/api/auth/register')
       .send({
@@ -131,6 +132,7 @@ describe('timezone-aware API behavior', () => {
       });
     expect(registered.status).toBe(201);
     expect(registered.body.user.timezone).toBe('Asia/Kolkata');
+    expect(registered.body.user.themeMode).toBe('system');
 
     const login = await request(app)
       .post('/api/auth/login')
@@ -170,6 +172,21 @@ describe('timezone-aware API behavior', () => {
       .send({ timeFormat: '24h' });
     expect(updatedPreference.status).toBe(200);
     expect(updatedPreference.body.user.timeFormat).toBe('24h');
+
+    const invalidThemeMode = await request(app)
+      .patch('/api/auth/preferences')
+      .set(auth())
+      .send({ themeMode: 'automatic' });
+    expect(invalidThemeMode.status).toBe(400);
+
+    const updatedThemeMode = await request(app)
+      .patch('/api/auth/preferences')
+      .set(auth())
+      .send({ themeMode: 'dark' });
+    expect(updatedThemeMode.status).toBe(200);
+    expect(updatedThemeMode.body.user.themeMode).toBe('dark');
+    const userWithTheme = await request(app).get('/api/auth/me').set(auth());
+    expect(userWithTheme.body.user.themeMode).toBe('dark');
 
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-07T19:00:00.000Z'));

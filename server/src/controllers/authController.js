@@ -110,7 +110,12 @@ export async function updateTimezone(req, res, next) {
 
 export async function updatePreferences(req, res, next) {
   try {
-    req.user.timeFormat = req.body.timeFormat;
+    if (Object.hasOwn(req.body, 'timeFormat')) {
+      req.user.timeFormat = req.body.timeFormat;
+    }
+    if (Object.hasOwn(req.body, 'themeMode')) {
+      req.user.themeMode = req.body.themeMode;
+    }
     await req.user.save();
     return res.status(200).json({ user: serializeUser(req.user) });
   } catch (error) {

@@ -7,6 +7,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App.jsx';
 import ErrorBoundary from '../src/components/ErrorBoundary.jsx';
+import ThemeModeProvider from '../src/components/ThemeModeProvider.jsx';
 import authReducer from '../src/features/auth/authSlice.js';
 import blocksReducer from '../src/features/blocks/blocksSlice.js';
 import goalsReducer from '../src/features/goals/goalsSlice.js';
@@ -110,11 +111,13 @@ describe('legacy account defaults', () => {
     localStorage.clear();
     render(
       <Provider store={makeStore()}>
-        <MemoryRouter initialEntries={['/']}>
-          <ErrorBoundary>
-            <App />
-          </ErrorBoundary>
-        </MemoryRouter>
+        <ThemeModeProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
+          </MemoryRouter>
+        </ThemeModeProvider>
       </Provider>
     );
 

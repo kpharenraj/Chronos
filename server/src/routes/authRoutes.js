@@ -73,8 +73,17 @@ router.patch(
   authenticate,
   [
     body('timeFormat')
+      .optional()
       .isIn(['12h', '24h'])
       .withMessage('timeFormat must be 12h or 24h'),
+    body('themeMode')
+      .optional()
+      .isIn(['system', 'light', 'dark'])
+      .withMessage('themeMode must be system, light or dark'),
+    body().custom((_, { req }) => (
+      Object.hasOwn(req.body, 'timeFormat')
+      || Object.hasOwn(req.body, 'themeMode')
+    )).withMessage('At least one preference is required'),
     validateRequest
   ],
   updatePreferences

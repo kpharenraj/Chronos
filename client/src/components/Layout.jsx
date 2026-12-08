@@ -2,7 +2,9 @@ import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
+import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import { useEffect, useState } from 'react';
@@ -36,6 +38,7 @@ import usePushNotifications from '../hooks/usePushNotifications.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
 import useNow from '../hooks/useNow.js';
 import { minutesNow, todayStr, toMinutes, weekdayOf } from '../utils/time.js';
+import { useThemeMode } from './ThemeModeProvider.jsx';
 
 const drawerWidth = 256;
 const navigationItems = [
@@ -60,6 +63,7 @@ export default function Layout() {
   const today = todayStr(timezone, now);
   const weekday = weekdayOf(today);
   const currentMinutes = minutesNow(timezone, now);
+  const { resolvedMode, setThemeMode } = useThemeMode();
   const currentBlock = blocks.find((block) => (
     block.daysOfWeek?.includes(weekday)
     && toMinutes(block.startTime) <= currentMinutes
@@ -71,6 +75,7 @@ export default function Layout() {
   const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [showTimezoneBanner, setShowTimezoneBanner] = useState(false);
   const [timezoneBannerError, setTimezoneBannerError] = useState('');
+  const [themePreferenceError, setThemePreferenceError] = useState('');
   const pushNotifications = usePushNotifications();
   const {
     permission,
@@ -123,6 +128,20 @@ export default function Layout() {
     navigate('/login', { replace: true });
   }
 
+  async function handleThemeToggle() {
+    const nextMode = resolvedMode === 'dark' ? 'light' : 'dark';
+    setThemePreferenceError('');
+    try {
+      await setThemeMode(nextMode);
+    } catch (error) {
+      setThemePreferenceError(error?.message || 'Could not save appearance preference');
+    }
+  }
+
+  const ThemeToggleIcon = resolvedMode === 'dark'
+    ? LightModeOutlinedIcon
+    : DarkModeOutlinedIcon;
+
   return (
     <Box sx={{ minHeight: '100vh' }}>
       {isDesktop ? (
@@ -145,6 +164,16 @@ export default function Layout() {
             <Typography variant="h6" component="div" fontWeight={700}>
               Chronos
             </Typography>
+            <Box sx={{ flexGrow: 1 }} />
+            <Tooltip title={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}>
+              <IconButton
+                color="inherit"
+                aria-label={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}
+                onClick={handleThemeToggle}
+              >
+                <ThemeToggleIcon />
+              </IconButton>
+            </Tooltip>
           </Toolbar>
           <Box sx={{ px: 2.5, pb: 1 }}>
             <Typography variant="body2" color="text.secondary">
@@ -195,6 +224,15 @@ export default function Layout() {
                 Chronos
               </Typography>
               <Box sx={{ flexGrow: 1 }} />
+              <Tooltip title={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}>
+                <IconButton
+                  color="inherit"
+                  aria-label={`Switch to ${resolvedMode === 'dark' ? 'light' : 'dark'} theme`}
+                  onClick={handleThemeToggle}
+                >
+                  <ThemeToggleIcon />
+                </IconButton>
+              </Tooltip>
               <Tooltip title="Logout">
                 <IconButton
                   color="inherit"
@@ -272,6 +310,20 @@ export default function Layout() {
           setPushEnabled: pushNotifications.setPushEnabled
         }} />
       </Box>
+      <Snackbar
+        open={Boolean(themePreferenceError)}
+        autoHideDuration={6000}
+        onClose={() => setThemePreferenceError('')}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert
+          severity="error"
+          variant="filled"
+          onClose={() => setThemePreferenceError('')}
+        >
+          {themePreferenceError}
+        </Alert>
+      </Snackbar>
       <Snackbar
         key={currentNotification?.id}
         open={Boolean(currentNotification)}

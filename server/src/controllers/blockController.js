@@ -1,10 +1,12 @@
 import { BlockLog, TimeBlock } from '../models/index.js';
+import { BLOCK_COLOR_VALUES } from '../../../shared/blockColors.mjs';
 
 const blockFields = [
   'title', 'startTime', 'endTime', 'category', 'daysOfWeek', 'color',
   'type', 'tasks', 'note'
 ];
 const categories = ['Routine', 'College', 'Fitness', 'Study', 'Leisure'];
+const hexColorPattern = /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i;
 
 function getDurationMinutes(startTime, endTime) {
   const [startHour, startMinute] = startTime.split(':').map(Number);
@@ -13,6 +15,13 @@ function getDurationMinutes(startTime, endTime) {
 }
 
 export function validateBlockData(data) {
+  if (
+    data.color != null
+    && !BLOCK_COLOR_VALUES.includes(data.color)
+    && !hexColorPattern.test(data.color)
+  ) {
+    return 'color must be a palette color or a valid hex value';
+  }
   if (data.type !== 'fixed' && data.type !== 'flexible') {
     return 'type must be fixed or flexible';
   }

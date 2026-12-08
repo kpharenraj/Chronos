@@ -40,7 +40,8 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
-  Typography
+  Typography,
+  useTheme
 } from '@mui/material';
 import {
   clearDay,
@@ -67,6 +68,8 @@ import { getUserTimezone } from '../utils/userTimezone.js';
 import { downloadBlocksBackup } from '../utils/templateBackup.js';
 import useTimeFormat from '../hooks/useTimeFormat.js';
 import { formatRange } from '../utils/timeFormat.js';
+import { BLOCK_COLOR_SWATCHES } from '../constants/blockColors.js';
+import { getBlockColorStyle } from '../utils/blockColorStyle.js';
 
 const weekDays = [
   { day: 1, short: 'Mon', name: 'Monday' },
@@ -79,16 +82,6 @@ const weekDays = [
 ];
 
 const categories = ['Routine', 'College', 'Fitness', 'Study', 'Leisure'];
-const colors = [
-  { label: 'Blue', value: '#2196f3' },
-  { label: 'Green', value: '#4caf50' },
-  { label: 'Red', value: '#f44336' },
-  { label: 'Purple', value: '#9c27b0' },
-  { label: 'Orange', value: '#ff9800' },
-  { label: 'Teal', value: '#009688' },
-  { label: 'Pink', value: '#e91e63' },
-  { label: 'Indigo', value: '#3f51b5' }
-];
 
 const daysByNumber = new Map(weekDays.map((item) => [item.day, item]));
 
@@ -121,6 +114,8 @@ function FreeTimeRow({ minutes }) {
 }
 
 function FlexibleTaskChips({ block }) {
+  const theme = useTheme();
+  const colorStyle = getBlockColorStyle(block.color, theme);
   if (block.type !== 'flexible' || !block.tasks?.length) return null;
   return (
     <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
@@ -130,6 +125,11 @@ function FlexibleTaskChips({ block }) {
           label={`${task.title} · ${task.minutes}m`}
           size="small"
           variant="outlined"
+          sx={{
+            color: colorStyle.text,
+            bgcolor: colorStyle.background,
+            borderColor: colorStyle.border
+          }}
         />
       ))}
     </Stack>
@@ -138,6 +138,7 @@ function FlexibleTaskChips({ block }) {
 
 export default function Timetable() {
   const dispatch = useDispatch();
+  const theme = useTheme();
   const timezone = useSelector(getUserTimezone);
   const timeFormat = useTimeFormat();
   const now = useNow();
@@ -162,7 +163,7 @@ export default function Timetable() {
     startTime: '',
     endTime: '',
     category: '',
-    color: colors[0].value,
+    color: BLOCK_COLOR_SWATCHES[0].value,
     daysOfWeek: [],
     type: 'fixed',
     tasks: [],
@@ -195,7 +196,7 @@ export default function Timetable() {
       startTime: '',
       endTime: '',
       category: '',
-      color: colors[0].value,
+      color: BLOCK_COLOR_SWATCHES[0].value,
       daysOfWeek: [selectedDay],
       type: 'fixed',
       tasks: [],
@@ -215,7 +216,7 @@ export default function Timetable() {
       startTime: block.startTime,
       endTime: block.endTime,
       category: block.category || '',
-      color: block.color || colors[0].value,
+      color: block.color || BLOCK_COLOR_SWATCHES[0].value,
       daysOfWeek: defaultDays,
       type: block.type || 'fixed',
       tasks: (block.tasks || []).map((task) => ({ ...task })),
@@ -710,7 +711,7 @@ export default function Timetable() {
               <Box>
                 <FormLabel component="legend">Color</FormLabel>
                 <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap' }}>
-                  {colors.map((color) => (
+                  {BLOCK_COLOR_SWATCHES.map((color) => (
                     <Tooltip title={color.label} key={color.value}>
                       <IconButton
                         aria-label={`Select ${color.label} color`}
@@ -718,7 +719,9 @@ export default function Timetable() {
                         onClick={() => updateForm('color', color.value)}
                         sx={{
                           border: 2,
-                          borderColor: form.color === color.value ? 'primary.main' : 'transparent'
+                          borderColor: form.color === color.value
+                            ? 'primary.main'
+                            : 'transparent'
                         }}
                       >
                         <Box
@@ -727,7 +730,8 @@ export default function Timetable() {
                             width: 22,
                             height: 22,
                             borderRadius: '50%',
-                            bgcolor: color.value
+                            bgcolor: color.value,
+                            border: `1px solid ${getBlockColorStyle(color.value, theme).border}`
                           }}
                         />
                       </IconButton>
@@ -891,26 +895,34 @@ export default function Timetable() {
                 <Stack spacing={0.75}>
                   {columnBlocks.length === 0 ? (
                     <Typography variant="caption" color="text.disabled">No blocks</Typography>
-                  ) : columnBlocks.map((block) => (
-                    <Box
-                      key={block._id}
-                      sx={{
-                        borderLeft: `3px solid ${block.color || '#8b9cff'}`,
-                        bgcolor: 'action.hover',
-                        borderRadius: 1,
-                        px: 0.75,
-                        py: 0.5
-                      }}
-                    >
-                      <Typography variant="caption" display="block" color="text.secondary">
-                        {formatRange(block.startTime, block.endTime, timeFormat)}
-                      </Typography>
-                      <Typography variant="caption" display="block" noWrap title={block.title}>
-                        {block.title}
-                      </Typography>
-                      <FlexibleTaskChips block={block} />
-                    </Box>
-                  ))}
+                  ) : columnBlocks.map((block) => {
+                    const blockColor = getBlockColorStyle(block.color, theme);
+                    return (
+                      <Box
+                        key={block._id}
+                        sx={{
+                          borderLeft: `3px solid ${blockColor.background}`,
+                          bgcolor: blockColor.background,
+                          color: blockColor.text,
+                          borderRadius: 1,
+                          px: 0.75,
+                          py: 0.5
+                        }}
+                      >
+                        <Typography
+                          variant="caption"
+                          display="block"
+                          sx={{ color: blockColor.text, opacity: 0.9 }}
+                        >
+                          {formatRange(block.startTime, block.endTime, timeFormat)}
+                        </Typography>
+                        <Typography variant="caption" display="block" noWrap title={block.title}>
+                          {block.title}
+                        </Typography>
+                        <FlexibleTaskChips block={block} />
+                      </Box>
+                    );
+                  })}
                 </Stack>
               </Paper>
             ))}
@@ -929,7 +941,7 @@ export default function Timetable() {
             const gap = previousBlock
               ? toMinutes(block.startTime) - toMinutes(previousBlock.endTime)
               : 0;
-            const color = block.color || '#8b9cff';
+            const color = getBlockColorStyle(block.color, theme);
             return (
               <Fragment key={block._id}>
                 {gap > 0 && <FreeTimeRow minutes={gap} />}
@@ -946,16 +958,20 @@ export default function Timetable() {
                     columnGap: { xs: 0.5, sm: 1.5 },
                     rowGap: { xs: 0.5, sm: 0 },
                     p: { xs: 1.25, sm: 2 },
-                    borderLeft: `5px solid ${color}`
+                    border: `1px solid ${color.border}`,
+                    borderLeft: `5px solid ${color.background}`,
+                    bgcolor: color.background,
+                    color: color.text
                   }}
                 >
                   <Typography
                     variant="body2"
-                    color="text.secondary"
                     sx={{
                       gridColumn: 1,
                       gridRow: { xs: '1 / 3', sm: 1 },
-                      fontVariantNumeric: 'tabular-nums'
+                      fontVariantNumeric: 'tabular-nums',
+                      color: color.text,
+                      opacity: 0.9
                     }}
                   >
                     {formatRange(block.startTime, block.endTime, timeFormat)}
@@ -973,8 +989,18 @@ export default function Timetable() {
                       alignItems={{ sm: 'center' }}
                       flexWrap="wrap"
                     >
-                      <Typography fontWeight={600} noWrap>{block.title}</Typography>
-                      <Chip label={block.category || 'Uncategorized'} size="small" />
+                      <Typography fontWeight={600} noWrap sx={{ color: color.text }}>
+                        {block.title}
+                      </Typography>
+                      <Chip
+                        label={block.category || 'Uncategorized'}
+                        size="small"
+                        sx={{
+                          color: color.text,
+                          bgcolor: color.background,
+                          borderColor: color.border
+                        }}
+                      />
                     </Stack>
                     <FlexibleTaskChips block={block} />
                   </Box>

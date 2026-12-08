@@ -22,7 +22,8 @@ import {
   Snackbar,
   Stack,
   TextField,
-  Typography
+  Typography,
+  useTheme
 } from '@mui/material';
 import {
   clearMutationError as clearTodoMutationError,
@@ -67,6 +68,8 @@ import {
 } from '../features/sessions/sessionsSlice.js';
 import { getSessionRemainingSeconds } from '../features/sessions/sessionUtils.js';
 import useServerNow from '../hooks/useServerNow.js';
+import { BLOCK_COLOR_SWATCHES } from '../constants/blockColors.js';
+import { getBlockColorStyle } from '../utils/blockColorStyle.js';
 
 function getTaskSession(blockId, taskId, sessions, date) {
   return sessions.find((session) => (
@@ -173,6 +176,7 @@ function LoadingView() {
 
 export default function Today() {
   const dispatch = useDispatch();
+  const theme = useTheme();
   const { permission, requestPermission } = useOutletContext();
   const timezone = useSelector(getUserTimezone);
   const timeFormat = useTimeFormat();
@@ -245,6 +249,12 @@ export default function Today() {
     && currentMinutes < toMinutes(block.endTime)
   ));
   const nextBlock = blocks.find((block) => toMinutes(block.startTime) > currentMinutes);
+  const currentBlockColor = currentBlock
+    ? getBlockColorStyle(currentBlock.color || BLOCK_COLOR_SWATCHES[0].value, theme)
+    : null;
+  const nextBlockColor = nextBlock
+    ? getBlockColorStyle(nextBlock.color || BLOCK_COLOR_SWATCHES[0].value, theme)
+    : null;
 
   useEffect(() => {
     dispatch(fetchTodos());
@@ -441,7 +451,13 @@ export default function Today() {
         <LoadingView />
       ) : (
         <>
-          <Card>
+          <Card
+            sx={currentBlockColor ? {
+              color: currentBlockColor.text,
+              bgcolor: currentBlockColor.background,
+              borderColor: currentBlockColor.border
+            } : undefined}
+          >
             <CardContent>
               <Stack spacing={1.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="baseline">
@@ -462,10 +478,20 @@ export default function Today() {
                 {currentBlock ? (
                   <Stack spacing={1.5} sx={{ mt: 1 }}>
                     <Stack direction="row" justifyContent="space-between" spacing={2}>
-                      <Typography variant="h6">{currentBlock.title}</Typography>
-                      <Chip label={currentBlock.category || 'Uncategorized'} size="small" />
+                      <Typography variant="h6" sx={{ color: currentBlockColor.text }}>
+                        {currentBlock.title}
+                      </Typography>
+                      <Chip
+                        label={currentBlock.category || 'Uncategorized'}
+                        size="small"
+                        sx={{
+                          color: currentBlockColor.text,
+                          bgcolor: currentBlockColor.background,
+                          borderColor: currentBlockColor.border
+                        }}
+                      />
                     </Stack>
-                    <Typography color="text.secondary">
+                    <Typography sx={{ color: currentBlockColor.text, opacity: 0.9 }}>
                       {formatRange(currentBlock.startTime, currentBlock.endTime, timeFormat)}
                     </Typography>
                     <Typography>
@@ -486,16 +512,32 @@ export default function Today() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card
+              sx={nextBlockColor ? {
+                color: nextBlockColor.text,
+                bgcolor: nextBlockColor.background,
+                borderColor: nextBlockColor.border
+              } : undefined}
+            >
               <CardContent>
                 <Typography variant="overline" color="text.secondary">Next up</Typography>
                 {nextBlock ? (
                   <Stack spacing={1.5} sx={{ mt: 1 }}>
                     <Stack direction="row" justifyContent="space-between" spacing={2}>
-                      <Typography variant="h6">{nextBlock.title}</Typography>
-                      <Chip label={nextBlock.category || 'Uncategorized'} size="small" />
+                      <Typography variant="h6" sx={{ color: nextBlockColor.text }}>
+                        {nextBlock.title}
+                      </Typography>
+                      <Chip
+                        label={nextBlock.category || 'Uncategorized'}
+                        size="small"
+                        sx={{
+                          color: nextBlockColor.text,
+                          bgcolor: nextBlockColor.background,
+                          borderColor: nextBlockColor.border
+                        }}
+                      />
                     </Stack>
-                    <Typography color="text.secondary">
+                    <Typography sx={{ color: nextBlockColor.text, opacity: 0.9 }}>
                       {formatRange(nextBlock.startTime, nextBlock.endTime, timeFormat)}
                     </Typography>
                     <Typography>
@@ -683,7 +725,10 @@ export default function Today() {
                   const isFuture = toMinutes(block.startTime) > currentMinutes;
                   const logKey = `${today}:${String(block._id)}`;
                   const isSaving = Boolean(pendingByKey[logKey]);
-                  const blockColor = block.color || '#8b9cff';
+                  const blockColor = getBlockColorStyle(
+                    block.color || BLOCK_COLOR_SWATCHES[0].value,
+                    theme
+                  );
                   const blockEnded = currentMinutes >= toMinutes(block.endTime);
                   const unfinishedTasks = block.type === 'flexible'
                     ? (block.tasks || []).filter((task) => !['done', 'skipped'].includes(
@@ -702,8 +747,8 @@ export default function Today() {
                       variant="outlined"
                       sx={{
                         border: 1,
-                        borderColor: isCurrent ? blockColor : 'divider',
-                        borderLeft: `5px solid ${blockColor}`,
+                        borderColor: isCurrent ? blockColor.border : 'divider',
+                        borderLeft: `5px solid ${blockColor.background}`,
                         bgcolor: isCurrent ? 'action.hover' : 'background.paper'
                       }}
                     >
@@ -737,6 +782,11 @@ export default function Today() {
                                 label={block.category || 'Uncategorized'}
                                 size="small"
                                 variant="outlined"
+                                sx={{
+                                  color: blockColor.text,
+                                  bgcolor: blockColor.background,
+                                  borderColor: blockColor.border
+                                }}
                               />
                               {block.type === 'flexible' && (
                                 <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">

@@ -3,10 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
+    <meta
+      name="theme-color"
+      data-theme-color="light"
+      media="(prefers-color-scheme: light)"
+      content="#F8FAFF"
+    />
+    <meta
+      name="theme-color"
+      data-theme-color="dark"
+      media="(prefers-color-scheme: dark)"
+      content="#141418"
+    />
     <meta name="description" content="Chronos personal routine planner" />
     <link rel="icon" type="image/svg+xml" href="/chronos.svg" />
     <title>Chronos</title>
+    <script data-theme-bootstrap>
+      (() => {
+        let mode = 'system';
+        try {
+          const stored = localStorage.getItem('chronos:theme');
+          if (['system', 'light', 'dark'].includes(stored)) mode = stored;
+        } catch {
+          mode = 'system';
+        }
+        const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+        const resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.dataset.themeMode = mode;
+        const lightMeta = document.querySelector('[data-theme-color="light"]');
+        const darkMeta = document.querySelector('[data-theme-color="dark"]');
+        if (lightMeta) lightMeta.media = resolved === 'light' ? 'all' : 'not all';
+        if (darkMeta) darkMeta.media = resolved === 'dark' ? 'all' : 'not all';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

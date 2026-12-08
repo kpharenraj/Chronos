@@ -21,6 +21,7 @@ import useNow from '../hooks/useNow.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
 import useTimeFormat from '../hooks/useTimeFormat.js';
 import { formatTime } from '../utils/timeFormat.js';
+import { useThemeMode } from '../components/ThemeModeProvider.jsx';
 
 function getTimezones() {
   const supported = typeof Intl.supportedValuesOf === 'function'
@@ -52,6 +53,7 @@ export default function Settings() {
     preferencesError
   } = useSelector((state) => state.auth);
   const timeFormat = useTimeFormat();
+  const { themeMode, setThemeMode } = useThemeMode();
   const notificationPermission = notificationContext.permission || getBrowserPermission();
   const notificationSupported = notificationContext.supported
     ?? notificationPermission !== 'unsupported';
@@ -139,6 +141,15 @@ export default function Settings() {
     }
   }
 
+  async function handleThemeModeChange(_, nextMode) {
+    if (!nextMode || nextMode === themeMode) return;
+    try {
+      await setThemeMode(nextMode);
+    } catch {
+      // The rejected preference update is displayed from Redux.
+    }
+  }
+
   return (
     <Stack spacing={3} sx={{ maxWidth: 720 }}>
       <div>
@@ -188,6 +199,20 @@ export default function Settings() {
               >
                 <ToggleButton value="12h">12-hour (AM/PM)</ToggleButton>
                 <ToggleButton value="24h">24-hour</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
+            <Stack spacing={1}>
+              <Typography variant="subtitle2">Appearance</Typography>
+              <ToggleButtonGroup
+                exclusive
+                value={themeMode}
+                onChange={handleThemeModeChange}
+                aria-label="Theme mode"
+                disabled={preferencesSaving}
+              >
+                <ToggleButton value="light">Light</ToggleButton>
+                <ToggleButton value="dark">Dark</ToggleButton>
+                <ToggleButton value="system">System</ToggleButton>
               </ToggleButtonGroup>
             </Stack>
             <Button

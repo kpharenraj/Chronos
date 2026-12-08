@@ -35,45 +35,34 @@ import { fetchReviews, fetchStats } from '../features/reports/reportsSlice.js';
 import useNow from '../hooks/useNow.js';
 import { addDays, formatDate, todayStr, weekdayOf } from '../utils/time.js';
 import { getUserTimezone } from '../utils/userTimezone.js';
+import { BLOCK_COLOR_SWATCHES } from '../constants/blockColors.js';
+import { getBlockColorStyle } from '../utils/blockColorStyle.js';
 
-const chartPalette = [
-  '#8b9cff',
-  '#68d6c3',
-  '#ffb74d',
-  '#ef6c6c',
-  '#ba8cff',
-  '#4fc3f7',
-  '#f06292',
-  '#aed581'
+const heatmapSwatches = [
+  BLOCK_COLOR_SWATCHES[6],
+  BLOCK_COLOR_SWATCHES[0],
+  BLOCK_COLOR_SWATCHES[4],
+  BLOCK_COLOR_SWATCHES[1],
+  BLOCK_COLOR_SWATCHES[5]
 ];
-
-const heatmapShades = ['#26313e', '#0e4429', '#006d32', '#26a641', '#39d353'];
 const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function getCompletionColor(percent) {
   if (percent >= 70) {
-    return '#39d353';
+    return BLOCK_COLOR_SWATCHES[1].value;
   }
   if (percent >= 40) {
-    return '#ffb74d';
+    return BLOCK_COLOR_SWATCHES[4].value;
   }
-  return '#ef6c6c';
+  return BLOCK_COLOR_SWATCHES[2].value;
 }
 
 function getHeatmapColor(percent) {
-  if (percent >= 90) {
-    return heatmapShades[4];
-  }
-  if (percent >= 70) {
-    return heatmapShades[3];
-  }
-  if (percent >= 40) {
-    return heatmapShades[2];
-  }
-  if (percent > 0) {
-    return heatmapShades[1];
-  }
-  return heatmapShades[0];
+  if (percent >= 90) return heatmapSwatches[4].value;
+  if (percent >= 70) return heatmapSwatches[3].value;
+  if (percent >= 40) return heatmapSwatches[2].value;
+  if (percent > 0) return heatmapSwatches[1].value;
+  return heatmapSwatches[0].value;
 }
 
 function getAverageCompletion(daily = []) {
@@ -196,7 +185,7 @@ export default function Reports() {
     }));
   }, [dispatch, heatmapFrom, today, timezone]);
 
-  const daily = data?.daily || [];
+  const daily = useMemo(() => data?.daily || [], [data?.daily]);
   const totals = data?.totals || {};
   const chartDaily = useMemo(
     () => daily.map((item) => ({
@@ -239,31 +228,40 @@ export default function Reports() {
     blocks.forEach((block) => {
       const category = block.category || 'Uncategorized';
       if (block.color && !colors.has(category)) {
-        colors.set(category, block.color);
+        colors.set(category, getBlockColorStyle(block.color, theme).background);
       }
     });
     return colors;
-  }, [blocks]);
+  }, [blocks, theme]);
   const categories = useMemo(
     () => (data?.byCategory || [])
       .filter((category) => Number(category.done) > 0)
       .map((category, index) => ({
         ...category,
-        color: categoryColors.get(category.category) || chartPalette[index % chartPalette.length]
+        color: getBlockColorStyle(
+          categoryColors.get(category.category)
+            || BLOCK_COLOR_SWATCHES[index % BLOCK_COLOR_SWATCHES.length].value,
+          theme
+        ).background
       })),
-    [categoryColors, data?.byCategory]
+    [categoryColors, data?.byCategory, theme]
   );
   const heatmapCells = useMemo(() => {
     const days = heatmapData?.daily || [];
     const firstWeekday = days.length > 0 ? weekdayOf(days[0].date) : 0;
-    return days.map((item, index) => ({
-      ...item,
-      week: Math.floor(index / 7),
-      weekday: (firstWeekday + index) % 7,
-      percent: getDailyPercent(item),
-      color: getHeatmapColor(getDailyPercent(item))
-    }));
-  }, [heatmapData]);
+    return days.map((item, index) => {
+      const percent = getDailyPercent(item);
+      const color = getBlockColorStyle(getHeatmapColor(percent), theme);
+      return {
+        ...item,
+        week: Math.floor(index / 7),
+        weekday: (firstWeekday + index) % 7,
+        percent,
+        color: color.background,
+        border: color.border
+      };
+    });
+  }, [heatmapData, theme]);
   const hasActivity = Boolean(
     daily.some((item) => Number(item.scheduled) > 0)
     || Object.values(totals).some((value) => Number(value) > 0)
@@ -422,7 +420,7 @@ export default function Reports() {
                     labelFormatter={(_, payload) => payload?.[0]?.payload?.date || ''}
                     formatter={(value) => [`${value}%`, 'Completion']}
                   />
-                  <ReferenceLine y={70} stroke="#8b9cff" strokeDasharray="4 4" />
+                  <ReferenceLine y={70} stroke={theme.palette.primary.light} strokeDasharray="4 4" />
                   <Bar dataKey="percent" name="Completion" radius={[4, 4, 0, 0]}>
                     {chartDaily.map((item) => (
                       <Cell key={item.date} fill={getCompletionColor(item.percent)} />
@@ -520,9 +518,7 @@ export default function Reports() {
                         height: 14,
                         borderRadius: '3px',
                         bgcolor: cell.color,
-                        border: cell.date === today
-                          ? `1px solid ${theme.palette.common.white}`
-                          : '1px solid transparent'
+                        border: `1px solid ${cell.border}`
                       }}
                     />
                   </Tooltip>
@@ -530,13 +526,22 @@ export default function Reports() {
               </Box>
               <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
                 <Typography variant="caption" color="text.secondary">Less</Typography>
-                {heatmapShades.map((shade) => (
-                  <Box
-                    key={shade}
-                    aria-hidden="true"
-                    sx={{ width: 12, height: 12, borderRadius: '3px', bgcolor: shade }}
-                  />
-                ))}
+                {heatmapSwatches.map((shade) => {
+                  const colorStyle = getBlockColorStyle(shade.value, theme);
+                  return (
+                    <Box
+                      key={shade.value}
+                      aria-label={shade.label}
+                      sx={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: '3px',
+                        bgcolor: colorStyle.background,
+                        border: `1px solid ${colorStyle.border}`
+                      }}
+                    />
+                  );
+                })}
                 <Typography variant="caption" color="text.secondary">More</Typography>
               </Stack>
             </Stack>

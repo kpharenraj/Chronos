@@ -20,7 +20,8 @@ const userSchema = new mongoose.Schema(
         message: 'timezone must be a valid IANA timezone'
       }
     },
-    timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' }
+    timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
+    themeMode: { type: String, enum: ['system', 'light', 'dark'], default: 'system' }
   },
   { timestamps: true }
 );

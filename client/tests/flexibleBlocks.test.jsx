@@ -19,6 +19,7 @@ import TimeField from '../src/components/TimeField.jsx';
 import Timetable from '../src/pages/Timetable.jsx';
 import Today from '../src/pages/Today.jsx';
 import Settings from '../src/pages/Settings.jsx';
+import ThemeModeProvider from '../src/components/ThemeModeProvider.jsx';
 import useNow from '../src/hooks/useNow.js';
 import dayjs from 'dayjs';
 import { todayStr, weekdayOf } from '../src/utils/time.js';
@@ -280,6 +281,30 @@ describe('flexible block editor', () => {
       endTime: '19:15'
     }));
   }, 20000);
+
+  it('offers the eight palette swatches and saves the selected color', async () => {
+    const user = userEvent.setup({ delay: 0 });
+    const store = makeStore();
+    render(
+      <Provider store={store}>
+        <Timetable />
+      </Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add block' });
+    expect(within(dialog).getAllByRole('button', { name: /Select .* color/ })).toHaveLength(8);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Title' }), 'Color test');
+    await selectOption(user, 'Start time hour', '8');
+    await selectOption(user, 'End time hour', '9');
+    await selectOption(user, 'Category', 'Study');
+    await user.click(within(dialog).getByRole('button', { name: 'Select Cyan color' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(api.post).toHaveBeenCalledWith('/blocks', expect.objectContaining({
+      color: '#06B6D4'
+    }));
+  }, 20000);
 });
 
 describe('user time format preference', () => {
@@ -356,7 +381,9 @@ describe('user time format preference', () => {
     const store = makeStore();
     render(
       <Provider store={store}>
-        <Settings />
+        <ThemeModeProvider>
+          <Settings />
+        </ThemeModeProvider>
       </Provider>
     );
 

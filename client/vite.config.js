@@ -15,8 +15,8 @@ export default defineConfig({
       manifest: {
         name: 'Chronos',
         short_name: 'Chronos',
-        theme_color: '#111827',
-        background_color: '#111827',
+        theme_color: '#141418',
+        background_color: '#0B1020',
         display: 'standalone',
         start_url: '/',
         icons: [

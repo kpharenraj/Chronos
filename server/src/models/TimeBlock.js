@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
+import { BLOCK_COLOR_VALUES } from '../../../shared/blockColors.mjs';
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 const categories = ['Routine', 'College', 'Fitness', 'Study', 'Leisure'];
+const hexColorPattern = /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i;
 
 const taskSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 60 },
@@ -25,7 +27,15 @@ const timeBlockSchema = new mongoose.Schema(
       enum: categories
     },
     daysOfWeek: [{ type: Number, min: 0, max: 6 }],
-    color: { type: String, default: '#1976d2' },
+    color: {
+      type: String,
+      default: '#1E40AF',
+      validate: {
+        validator: (color) => BLOCK_COLOR_VALUES.includes(color) || hexColorPattern.test(color),
+        message: 'color must be a palette color or a valid hex value'
+      }
+    },
+    legacyColor: { type: String },
     type: { type: String, enum: ['fixed', 'flexible'], default: 'fixed' },
     tasks: { type: [taskSchema], default: [] },
     note: { type: String, maxlength: 200 }

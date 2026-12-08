@@ -1,11 +1,6 @@
+import { CATEGORY_BLOCK_COLORS } from '../../../shared/blockColors.mjs';
+
 const weekdays = [1, 2, 3, 4, 5, 6];
-const colors = {
-  Routine: '#4caf50',
-  College: '#2196f3',
-  Fitness: '#f44336',
-  Study: '#9c27b0',
-  Leisure: '#ff9800'
-};
 
 function fixed(title, startTime, endTime, category, daysOfWeek) {
   return {
@@ -14,7 +9,7 @@ function fixed(title, startTime, endTime, category, daysOfWeek) {
     endTime,
     category,
     daysOfWeek,
-    color: colors[category],
+    color: CATEGORY_BLOCK_COLORS[category],
     type: 'fixed',
     tasks: []
   };
@@ -37,7 +32,7 @@ export const templates = {
         endTime: '23:00',
         category: 'Study',
         daysOfWeek: weekdays,
-        color: colors.Study,
+        color: CATEGORY_BLOCK_COLORS.Study,
         type: 'flexible',
         tasks: [
           { title: 'DSA', minutes: 60, category: 'Study' },
