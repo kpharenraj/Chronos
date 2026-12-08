@@ -14,7 +14,7 @@ const todoSchema = new mongoose.Schema(
       enum: ['high', 'medium', 'low'],
       default: 'medium'
     },
-    dueDate: { type: Date },
+    dueDate: { type: String },
     done: { type: Boolean, default: false }
   },
   { timestamps: true }

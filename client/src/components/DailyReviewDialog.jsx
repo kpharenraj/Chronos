@@ -14,15 +14,20 @@ import {
 } from '@mui/material';
 import api from '../api/axios.js';
 import useNow from '../hooks/useNow.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import { minutesNow, todayStr } from '../utils/time.js';
+import { useSelector } from 'react-redux';
 
 function getErrorMessage(error) {
   return error.response?.data?.message || error.message || 'Request failed';
 }
 
 export default function DailyReviewDialog() {
+  const timezone = useSelector(getUserTimezone);
   const now = useNow();
-  const today = now.format('YYYY-MM-DD');
-  const afterTen = now.hour() >= 22;
+  const today = todayStr(timezone, now);
+  const dateKey = `${timezone}:${today}`;
+  const afterTen = minutesNow(timezone, now) >= 22 * 60;
   const checkedDateRef = useRef(null);
   const dismissedDateRef = useRef(null);
   const savedDateRef = useRef(null);
@@ -35,14 +40,14 @@ export default function DailyReviewDialog() {
   useEffect(() => {
     if (
       !afterTen
-      || checkedDateRef.current === today
-      || dismissedDateRef.current === today
-      || savedDateRef.current === today
+      || checkedDateRef.current === dateKey
+      || dismissedDateRef.current === dateKey
+      || savedDateRef.current === dateKey
     ) {
       return undefined;
     }
 
-    checkedDateRef.current = today;
+    checkedDateRef.current = dateKey;
     async function checkForReview() {
       try {
         const response = await api.get('/reviews', {
@@ -55,7 +60,7 @@ export default function DailyReviewDialog() {
           setOpen(true);
         }
         if (response.data.length > 0) {
-          savedDateRef.current = today;
+          savedDateRef.current = dateKey;
         }
       } catch (error) {
         setErrorMessage(getErrorMessage(error));
@@ -64,10 +69,10 @@ export default function DailyReviewDialog() {
 
     checkForReview();
     return undefined;
-  }, [afterTen, today]);
+  }, [afterTen, dateKey, today]);
 
   function handleLater() {
-    dismissedDateRef.current = today;
+    dismissedDateRef.current = dateKey;
     setOpen(false);
   }
 
@@ -78,7 +83,7 @@ export default function DailyReviewDialog() {
     setSaving(true);
     try {
       await api.put('/reviews', { date: today, rating, reflection });
-      savedDateRef.current = today;
+      savedDateRef.current = dateKey;
       setOpen(false);
     } catch (error) {
       setErrorMessage(getErrorMessage(error));

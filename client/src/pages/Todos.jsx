@@ -1,6 +1,5 @@
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -44,6 +43,9 @@ import {
   isTodoOverdue,
   sortTodos
 } from '../utils/todos.js';
+import useNow from '../hooks/useNow.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import { todayStr } from '../utils/time.js';
 
 const emptyForm = { title: '', priority: 'medium', dueDate: '' };
 const priorityColors = { high: 'error', medium: 'warning', low: 'success' };
@@ -110,6 +112,8 @@ function TodoFields({ form, onChange, idPrefix }) {
 
 export default function Todos() {
   const dispatch = useDispatch();
+  const timezone = useSelector(getUserTimezone);
+  const now = useNow();
   const {
     items,
     loading,
@@ -125,11 +129,11 @@ export default function Todos() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const today = dayjs().format('YYYY-MM-DD');
+  const today = todayStr(timezone, now);
 
   useEffect(() => {
     dispatch(fetchTodos());
-  }, [dispatch]);
+  }, [dispatch, timezone]);
 
   const counts = useMemo(() => ({
     all: items.length,

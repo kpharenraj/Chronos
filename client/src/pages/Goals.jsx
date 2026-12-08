@@ -2,7 +2,6 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
-import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -46,15 +45,20 @@ import {
   isGoalComplete,
   sortGoals
 } from '../utils/goals.js';
+import useNow from '../hooks/useNow.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import { todayStr } from '../utils/time.js';
 
 const goalTypes = ['daily', 'weekly', 'monthly'];
-const emptyForm = {
-  title: '',
-  type: 'daily',
-  target: '1',
-  unit: '',
-  deadline: getDefaultGoalDeadline('daily')
-};
+function emptyForm(today) {
+  return {
+    title: '',
+    type: 'daily',
+    target: '1',
+    unit: '',
+    deadline: getDefaultGoalDeadline('daily', today)
+  };
+}
 
 function getFilteredGoals(goals, filter) {
   return filter === 'all' ? goals : goals.filter((goal) => goal.type === filter);
@@ -71,6 +75,8 @@ function getEmptyMessage(filter) {
 
 export default function Goals() {
   const dispatch = useDispatch();
+  const timezone = useSelector(getUserTimezone);
+  const now = useNow();
   const {
     items,
     loading,
@@ -82,15 +88,15 @@ export default function Goals() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => emptyForm(todayStr(timezone, now)));
   const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const today = dayjs().format('YYYY-MM-DD');
+  const today = todayStr(timezone, now);
 
   useEffect(() => {
     dispatch(fetchGoals());
-  }, [dispatch]);
+  }, [dispatch, timezone]);
 
   const counts = useMemo(() => ({
     all: items.length,
@@ -106,7 +112,7 @@ export default function Goals() {
 
   function openAddDialog() {
     setEditingGoal(null);
-    setForm({ ...emptyForm, deadline: getDefaultGoalDeadline('daily') });
+    setForm(emptyForm(today));
     setDeadlineTouched(false);
     setFieldErrors({});
     setEditorOpen(true);
@@ -134,7 +140,7 @@ export default function Goals() {
           type: value,
           deadline: deadlineTouched
             ? current.deadline
-            : getDefaultGoalDeadline(value)
+            : getDefaultGoalDeadline(value, today)
         };
       }
       return { ...current, [field]: value };

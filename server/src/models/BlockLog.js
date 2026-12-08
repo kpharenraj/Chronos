@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+import { isValidDateStr } from '../utils/dates.js';
 
 const blockLogSchema = new mongoose.Schema(
   {
@@ -10,7 +9,13 @@ const blockLogSchema = new mongoose.Schema(
       required: true,
       index: true
     },
-    date: { type: String, match: datePattern },
+    date: {
+      type: String,
+      validate: {
+        validator: isValidDateStr,
+        message: 'date must be a valid YYYY-MM-DD date'
+      }
+    },
     block: { type: mongoose.Schema.Types.ObjectId, ref: 'TimeBlock' },
     status: {
       type: String,

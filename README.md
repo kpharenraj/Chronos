@@ -95,6 +95,12 @@ All API responses are JSON. Except for `GET /api/health`, routes require `Author
 | `POST` | `/api/auth/register` | Public | Register with `{ name, email, password }`. |
 | `POST` | `/api/auth/login` | Public | Log in with `{ email, password }`. |
 | `GET` | `/api/auth/me` | Protected | Return the authenticated user. |
+| `PATCH` | `/api/auth/timezone` | Protected | Set `{ timezone }` to a valid IANA timezone. |
+| `GET` | `/api/time` | Protected | Return the current UTC instant and the user's `{ today, timezone }`. |
+
+Register and login optionally accept a `timezone`; existing accounts default to
+`Asia/Kolkata`. Calendar dates use that saved timezone, while timestamps remain
+UTC. Date-only todo deadlines and goal deadlines use `YYYY-MM-DD` strings.
 
 ### Blocks
 
@@ -150,3 +156,9 @@ Task sessions retain task title, planned duration, and category snapshots. Activ
 All protected data queries are scoped to the authenticated user.
 
 Run the server integration tests with `cd server && npm test`. To migrate older block documents, set `MONGO_URI` and run `npm run migrate:flexible-blocks`; add `-- --dry-run` to report the number of documents that would change without writing.
+
+Existing todo and goal date values were audited as UTC-midnight timestamps.
+Convert those BSON dates to their unchanged UTC `YYYY-MM-DD` calendar strings
+with `cd server && npm run migrate:date-only`; use
+`npm run migrate:date-only -- --dry-run` to preview counts without writing. The
+migration is idempotent and does not delete documents.

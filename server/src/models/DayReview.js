@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+import { isValidDateStr } from '../utils/dates.js';
 
 const dayReviewSchema = new mongoose.Schema(
   {
@@ -10,7 +9,13 @@ const dayReviewSchema = new mongoose.Schema(
       required: true,
       index: true
     },
-    date: { type: String, match: datePattern },
+    date: {
+      type: String,
+      validate: {
+        validator: isValidDateStr,
+        message: 'date must be a valid YYYY-MM-DD date'
+      }
+    },
     rating: { type: Number, min: 1, max: 5 },
     reflection: { type: String }
   },

@@ -7,24 +7,7 @@ import {
   serializeTaskSession,
   settleTaskSession
 } from '../services/taskSessions.js';
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-function isValidDate(value) {
-  if (typeof value !== 'string' || !datePattern.test(value)) {
-    return false;
-  }
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year
-    && date.getUTCMonth() === month - 1
-    && date.getUTCDate() === day;
-}
-
-function getWeekday(dateString) {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-}
+import { dateRange, isValidDateStr, weekdayOf } from '../utils/dates.js';
 
 function duplicateActiveError(error) {
   return error?.code === 11000
@@ -48,14 +31,18 @@ async function pauseOtherActiveSessions(userId, exceptId, now) {
 
 export async function getSessions(req, res, next) {
   try {
-    if (req.query.from && !isValidDate(req.query.from)) {
+    if (req.query.from && !isValidDateStr(req.query.from)) {
       return res.status(400).json({ message: 'from must be a valid YYYY-MM-DD date' });
     }
-    if (req.query.to && !isValidDate(req.query.to)) {
+    if (req.query.to && !isValidDateStr(req.query.to)) {
       return res.status(400).json({ message: 'to must be a valid YYYY-MM-DD date' });
     }
-    if (req.query.from && req.query.to && req.query.from > req.query.to) {
-      return res.status(400).json({ message: 'from must be on or before to' });
+    if (req.query.from || req.query.to) {
+      try {
+        dateRange(req.query.from || req.query.to, req.query.to || req.query.from);
+      } catch (error) {
+        return res.status(error.status || 400).json({ message: error.message });
+      }
     }
     const filter = { user: req.user._id };
     if (req.query.from || req.query.to) {
@@ -92,7 +79,7 @@ export async function getSessions(req, res, next) {
 export async function startSession(req, res, next) {
   try {
     const { date, block: blockId, taskId } = req.body;
-    if (!isValidDate(date)) {
+    if (!isValidDateStr(date)) {
       return res.status(400).json({ message: 'date must be a valid YYYY-MM-DD date' });
     }
     if (!mongoose.isValidObjectId(blockId) || !mongoose.isValidObjectId(taskId)) {
@@ -105,7 +92,7 @@ export async function startSession(req, res, next) {
     if (block.type !== 'flexible') {
       return res.status(400).json({ message: 'Sessions can only be started for flexible blocks' });
     }
-    if (!(block.daysOfWeek || []).includes(getWeekday(date))) {
+    if (!(block.daysOfWeek || []).includes(weekdayOf(date))) {
       return res.status(400).json({ message: 'Block does not run on this date' });
     }
     const task = block.tasks.id(taskId);

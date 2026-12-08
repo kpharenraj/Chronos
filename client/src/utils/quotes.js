@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { todayStr, DEFAULT_TIMEZONE } from './time.js';
 
 export const quotes = [
   'Small steps, repeated daily, travel far.',
@@ -33,8 +34,8 @@ export const quotes = [
   'Today is another chance to practice.'
 ];
 
-export function getDailyQuote(date = dayjs()) {
-  const currentDate = dayjs(date).startOf('day');
+export function getDailyQuote(date = todayStr(DEFAULT_TIMEZONE)) {
+  const currentDate = dayjs.utc(date).startOf('day');
   const firstDay = currentDate.startOf('year');
   const dayIndex = currentDate.diff(firstDay, 'day');
   return quotes[dayIndex % quotes.length];

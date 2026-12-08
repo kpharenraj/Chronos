@@ -6,6 +6,10 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
+      injectRegister: 'auto',
       registerType: 'autoUpdate',
       includeAssets: ['chronos.svg', 'chronos-192.png', 'chronos-512.png'],
       manifest: {
@@ -28,14 +32,8 @@ export default defineConfig({
           }
         ]
       },
-      workbox: {
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-        runtimeCaching: [
-          {
-            urlPattern: /\/api(?:\/|$)/,
-            handler: 'NetworkOnly'
-          }
-        ]
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}']
       }
     })
   ]

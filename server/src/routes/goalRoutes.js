@@ -9,13 +9,17 @@ import {
 } from '../controllers/goalController.js';
 import authenticate from '../middleware/auth.js';
 import validateRequest from '../middleware/validateRequest.js';
+import { isValidDateStr } from '../utils/dates.js';
 
 const router = Router();
 const idValidator = param('id').isMongoId().withMessage('id must be a valid MongoDB ObjectId');
 const deadlineValidator = () => body('deadline')
   .optional({ nullable: true })
-  .isISO8601({ strict: true })
-  .withMessage('deadline must be a valid date');
+  .isString()
+  .withMessage('deadline must be a YYYY-MM-DD date')
+  .bail()
+  .custom(isValidDateStr)
+  .withMessage('deadline must be a valid YYYY-MM-DD date');
 
 router.use(authenticate);
 

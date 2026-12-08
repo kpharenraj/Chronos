@@ -4,8 +4,7 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import dayjs from 'dayjs';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Alert,
@@ -54,9 +53,20 @@ import {
   splitBlock,
   updateBlock
 } from '../features/blocks/blocksSlice.js';
-import { formatDuration, toMinutes } from '../utils/time.js';
+import {
+  formatDuration,
+  toMinutes,
+  todayStr,
+  weekdayOf
+} from '../utils/time.js';
 import TemplateChooser from '../components/TemplateChooser.jsx';
 import TemplateLoaderDialog from '../components/TemplateLoaderDialog.jsx';
+import TimeField from '../components/TimeField.jsx';
+import useNow from '../hooks/useNow.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import { downloadBlocksBackup } from '../utils/templateBackup.js';
+import useTimeFormat from '../hooks/useTimeFormat.js';
+import { formatRange } from '../utils/timeFormat.js';
 
 const weekDays = [
   { day: 1, short: 'Mon', name: 'Monday' },
@@ -128,8 +138,12 @@ function FlexibleTaskChips({ block }) {
 
 export default function Timetable() {
   const dispatch = useDispatch();
+  const timezone = useSelector(getUserTimezone);
+  const timeFormat = useTimeFormat();
+  const now = useNow();
+  const today = todayStr(timezone, now);
   const { items: blocks, loading, error } = useSelector((state) => state.blocks);
-  const [selectedDay, setSelectedDay] = useState(() => dayjs().day());
+  const [selectedDay, setSelectedDay] = useState(() => weekdayOf(today));
   const [weekOverview, setWeekOverview] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
@@ -159,6 +173,10 @@ export default function Timetable() {
   const [deleteScope, setDeleteScope] = useState('day');
   const [busy, setBusy] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
+
+  useEffect(() => {
+    setSelectedDay(weekdayOf(today));
+  }, [today, timezone]);
 
   const selectedDayName = daysByNumber.get(selectedDay).name;
   const dayBlocks = useMemo(
@@ -503,25 +521,19 @@ export default function Timetable() {
                 fullWidth
               />
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-                <TextField
+                <TimeField
                   label="Start time"
-                  type="time"
                   value={form.startTime}
-                  onChange={(event) => updateForm('startTime', event.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ step: 60 }}
+                  onChange={(value) => updateForm('startTime', value)}
+                  error={Boolean(fieldErrors.time)}
                   required
-                  fullWidth
                 />
-                <TextField
+                <TimeField
                   label="End time"
-                  type="time"
                   value={form.endTime}
-                  onChange={(event) => updateForm('endTime', event.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ step: 60 }}
+                  onChange={(value) => updateForm('endTime', value)}
+                  error={Boolean(fieldErrors.time)}
                   required
-                  fullWidth
                 />
               </Box>
               {fieldErrors.time && (
@@ -891,7 +903,7 @@ export default function Timetable() {
                       }}
                     >
                       <Typography variant="caption" display="block" color="text.secondary">
-                        {block.startTime}–{block.endTime}
+                        {formatRange(block.startTime, block.endTime, timeFormat)}
                       </Typography>
                       <Typography variant="caption" display="block" noWrap title={block.title}>
                         {block.title}
@@ -946,7 +958,7 @@ export default function Timetable() {
                       fontVariantNumeric: 'tabular-nums'
                     }}
                   >
-                    {block.startTime}–{block.endTime}
+                    {formatRange(block.startTime, block.endTime, timeFormat)}
                   </Typography>
                   <Box
                     sx={{
@@ -1022,6 +1034,7 @@ export default function Timetable() {
         open={templateDialogOpen}
         templates={templates}
         blocks={blocks}
+        downloadBackup={(currentBlocks) => downloadBlocksBackup(currentBlocks, { timezone })}
         loading={templatesLoading}
         saving={templateSaving}
         error={templateError}

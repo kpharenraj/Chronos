@@ -3,6 +3,7 @@ import authReducer, { logout } from '../features/auth/authSlice.js';
 import blocksReducer from '../features/blocks/blocksSlice.js';
 import goalsReducer from '../features/goals/goalsSlice.js';
 import logsReducer from '../features/logs/logsSlice.js';
+import pomodoroReducer from '../features/pomodoro/pomodoroSlice.js';
 import reportsReducer from '../features/reports/reportsSlice.js';
 import sessionsReducer from '../features/sessions/sessionsSlice.js';
 import todosReducer from '../features/todos/todosSlice.js';
@@ -14,7 +15,8 @@ const appReducer = combineReducers({
   todos: todosReducer,
   goals: goalsReducer,
   reports: reportsReducer,
-  sessions: sessionsReducer
+  sessions: sessionsReducer,
+  pomodoro: pomodoroReducer
 });
 
 function rootReducer(state, action) {

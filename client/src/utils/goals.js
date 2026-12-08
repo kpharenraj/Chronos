@@ -1,4 +1,11 @@
 import dayjs from 'dayjs';
+import {
+  addDays,
+  DEFAULT_TIMEZONE,
+  formatDate,
+  todayStr,
+  weekdayOf
+} from './time.js';
 
 export function getGoalDate(value) {
   if (!value) {
@@ -7,19 +14,19 @@ export function getGoalDate(value) {
 
   const datePart = typeof value === 'string'
     ? value.slice(0, 10)
-    : dayjs(value).format('YYYY-MM-DD');
-  const date = dayjs(datePart);
+    : formatDate(value, 'YYYY-MM-DD');
+  const date = dayjs.utc(datePart);
   return date.isValid() ? date.format('YYYY-MM-DD') : null;
 }
 
-export function getDefaultGoalDeadline(type, reference = dayjs()) {
+export function getDefaultGoalDeadline(type, reference = todayStr(DEFAULT_TIMEZONE)) {
   if (type === 'weekly') {
-    return reference.day(0).format('YYYY-MM-DD');
+    return addDays(reference, -weekdayOf(reference));
   }
   if (type === 'monthly') {
-    return reference.endOf('month').format('YYYY-MM-DD');
+    return dayjs.utc(reference).endOf('month').format('YYYY-MM-DD');
   }
-  return reference.format('YYYY-MM-DD');
+  return reference;
 }
 
 export function isGoalComplete(goal) {
@@ -48,16 +55,16 @@ export function sortGoals(goals) {
   });
 }
 
-export function getGoalDeadlineStatus(goal, today = dayjs().format('YYYY-MM-DD')) {
+export function getGoalDeadlineStatus(goal, today = todayStr(DEFAULT_TIMEZONE)) {
   const deadline = getGoalDate(goal.deadline);
   if (!deadline) {
     return null;
   }
 
-  const daysRemaining = dayjs(deadline).diff(dayjs(today), 'day');
+  const daysRemaining = dayjs.utc(deadline).diff(dayjs.utc(today), 'day');
   if (daysRemaining < 0) {
     if (isGoalComplete(goal)) {
-      return { label: `Due ${dayjs(deadline).format('D MMM YYYY')}`, overdue: false };
+      return { label: `Due ${formatDate(deadline, 'D MMM YYYY')}`, overdue: false };
     }
     const daysOverdue = Math.abs(daysRemaining);
     return {

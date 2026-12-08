@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dayjs from 'dayjs';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchBlocks } from '../features/blocks/blocksSlice.js';
 import { fetchLogs } from '../features/logs/logsSlice.js';
+import { fetchSessions } from '../features/sessions/sessionsSlice.js';
 import useNow from './useNow.js';
 import { playBeep, primeAudio } from '../utils/beep.js';
+import {
+  computeDueNotifications,
+  deliverNotificationBatch,
+  formatMissedNotification,
+  getNextNotificationAt,
+  splitDueNotifications,
+  withNotificationDispatchLock
+} from '../utils/notifications.js';
+import {
+  cleanupStorage,
+  readFiredNotifications,
+  saveFiredNotifications
+} from '../utils/notificationStorage.js';
+import { addDays, nowInUserTz, todayStr } from '../utils/time.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
 
-const fiveMinutes = 5 * 60 * 1000;
+const catchUpWindowMs = 2 * 60 * 1000;
 
 function getNotificationPermission() {
   if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -15,193 +30,232 @@ function getNotificationPermission() {
   return window.Notification.permission;
 }
 
-function timeOnDate(date, time) {
-  const [hours, minutes] = time.split(':').map(Number);
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) {
-    return null;
-  }
-  return dayjs(date).hour(hours).minute(minutes).second(0).millisecond(0);
-}
-
-function getStoredNotifications(date) {
-  const raw = localStorage.getItem(`notified:${date}`);
-  if (!raw) {
-    return new Set();
-  }
-  try {
-    const saved = JSON.parse(raw);
-    if (Array.isArray(saved) && saved.every((item) => typeof item === 'string')) {
-      return new Set(saved);
+function flashDocumentTitle() {
+  if (typeof document === 'undefined') return;
+  const originalTitle = document.title;
+  let visible = true;
+  let flashes = 0;
+  const intervalId = setInterval(() => {
+    document.title = visible ? 'Chronos needs you' : originalTitle;
+    visible = !visible;
+    flashes += 1;
+    if (flashes >= 6) {
+      clearInterval(intervalId);
+      document.title = originalTitle;
     }
-    localStorage.removeItem(`notified:${date}`);
-    return new Set();
-  } catch (error) {
-    console.error('Could not read saved notification history', error);
-    localStorage.removeItem(`notified:${date}`);
-    return new Set();
-  }
+  }, 600);
 }
 
-export default function useBlockNotifications() {
+export default function useBlockNotifications({
+  pushActive = false,
+  permissionOverride,
+  requestPermission: requestPermissionOverride
+} = {}) {
   const dispatch = useDispatch();
+  const timezone = useSelector(getUserTimezone);
   const now = useNow();
-  const { items: allBlocks } = useSelector((state) => state.blocks);
+  const today = todayStr(timezone, now);
+  const yesterday = useMemo(() => addDays(today, -1), [today]);
+  const { items: blocks } = useSelector((state) => state.blocks);
   const { items: allLogs } = useSelector((state) => state.logs);
   const taskSessions = useSelector((state) => state.sessions?.items || []);
-  const today = now.format('YYYY-MM-DD');
-  const weekday = now.day();
-  const [permission, setPermission] = useState(getNotificationPermission);
+  const [localPermission, setLocalPermission] = useState(getNotificationPermission);
+  const permission = permissionOverride || localPermission;
   const [notificationQueue, setNotificationQueue] = useState([]);
-  const firedRef = useRef({ date: null, entries: new Set() });
+  const [logsReady, setLogsReady] = useState(false);
+  const [sessionsReady, setSessionsReady] = useState(false);
   const notificationIdRef = useRef(0);
   const blocksRequestedRef = useRef(false);
-  const requestedLogDateRef = useRef(null);
-  const taskStatusesRef = useRef(new Map());
-  const blocks = useMemo(
-    () => allBlocks
-      .filter((block) => block.daysOfWeek?.includes(weekday))
-      .slice()
-      .sort((left, right) => left.startTime.localeCompare(right.startTime)),
-    [allBlocks, weekday]
-  );
-  const logsByBlock = useMemo(
-    () => new Map(
-      allLogs
-        .filter((log) => log.date === today)
-        .map((log) => [String(log.block), log])
-    ),
-    [allLogs, today]
-  );
-  const queueNotification = useCallback((eventKey, message) => {
-    const fired = firedRef.current.date === today
-      ? firedRef.current.entries
-      : new Set();
-    if (fired.has(eventKey)) return;
-    fired.add(eventKey);
-    firedRef.current = { date: today, entries: fired };
-    localStorage.setItem(`notified:${today}`, JSON.stringify([...fired]));
+  const requestedDataKeyRef = useRef(null);
+  const memoryFiredRef = useRef({});
 
-    if (permission === 'granted') {
-      try {
-        new window.Notification(message);
-      } catch (error) {
-        console.error('Could not display browser notification', error);
-      }
-    }
+  const sessionData = useMemo(() => ({
+    logs: allLogs.filter((log) => log.date === today || log.date === yesterday),
+    taskSessions: taskSessions.filter(
+      (session) => session.date === today || session.date === yesterday
+    )
+  }), [allLogs, taskSessions, today, yesterday]);
 
+  const enqueueInApp = useCallback((message) => {
     notificationIdRef.current += 1;
     setNotificationQueue((current) => [
-      ...current,
+      ...current.slice(-49),
       { id: notificationIdRef.current, message }
     ]);
+  }, []);
+
+  const deliverInApp = useCallback((message) => {
+    enqueueInApp(message);
     playBeep();
-  }, [permission, today]);
+    if (permission === 'denied') flashDocumentTitle();
+  }, [enqueueInApp, permission]);
+
+  const processDueNotifications = useCallback(async () => {
+    const current = nowInUserTz(timezone);
+    await withNotificationDispatchLock(async () => {
+      const currentDate = todayStr(timezone, current);
+      const previousDate = addDays(currentDate, -1);
+      const stored = readFiredNotifications({ today: currentDate, timezone });
+      const fired = { ...stored };
+      for (const date of [previousDate, currentDate]) {
+        if (memoryFiredRef.current[date]) {
+          fired[date] = { ...fired[date], ...memoryFiredRef.current[date] };
+        }
+      }
+      const due = computeDueNotifications({
+        blocks,
+        sessions: sessionData,
+        nowInUserTz: current,
+        fired
+      }).filter((notification) => (
+        (notification.type !== 'end-5' || logsReady)
+        && (notification.type !== 'pick-next' || sessionsReady)
+      ));
+      if (due.length === 0) return false;
+
+      const nowMs = current.valueOf();
+      const { recent, missed } = splitDueNotifications(due, nowMs, catchUpWindowMs);
+      for (const notification of due) {
+        fired[notification.date] ||= {};
+        fired[notification.date][notification.key] = nowMs;
+      }
+      memoryFiredRef.current = {
+        [previousDate]: fired[previousDate] || {},
+        [currentDate]: fired[currentDate] || {}
+      };
+      saveFiredNotifications(fired, {
+        today: todayStr(timezone, current),
+        timezone,
+        now: nowMs
+      });
+
+      if (recent.length > 0) {
+        await deliverNotificationBatch({
+          notifications: recent,
+            permission: pushActive ? 'push-active' : permission,
+          onInApp: deliverInApp
+        });
+      }
+      if (missed.length > 0) {
+        deliverInApp(formatMissedNotification(missed));
+      }
+      return true;
+    });
+  }, [blocks, deliverInApp, logsReady, permission, pushActive, sessionData, sessionsReady, timezone]);
 
   useEffect(() => {
-    if (blocksRequestedRef.current) {
-      return;
-    }
+    if (blocksRequestedRef.current) return;
     blocksRequestedRef.current = true;
     dispatch(fetchBlocks());
   }, [dispatch]);
 
   useEffect(() => {
-    if (requestedLogDateRef.current === today) {
-      return;
-    }
-    requestedLogDateRef.current = today;
-    dispatch(fetchLogs({ from: today, to: today }));
-  }, [dispatch, today]);
+    cleanupStorage({ today, timezone });
+  }, [today, timezone]);
 
   useEffect(() => {
-    const previousKeys = [];
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (key?.startsWith('notified:') && key.slice('notified:'.length) < today) {
-        previousKeys.push(key);
-      }
-    }
-    previousKeys.forEach((key) => localStorage.removeItem(key));
-    firedRef.current = { date: today, entries: getStoredNotifications(today) };
-  }, [today]);
+    const requestKey = `${timezone}:${yesterday}:${today}`;
+    if (requestedDataKeyRef.current === requestKey) return;
+    requestedDataKeyRef.current = requestKey;
+    setLogsReady(false);
+    setSessionsReady(false);
+    dispatch(fetchLogs({ from: yesterday, to: today }))
+      .unwrap()
+      .then(() => setLogsReady(true))
+      .catch((error) => console.error('Could not load block logs for notifications', error));
+    dispatch(fetchSessions({ from: yesterday, to: today }))
+      .unwrap()
+      .then(() => setSessionsReady(true))
+      .catch((error) => console.error('Could not load task sessions for notifications', error));
+  }, [dispatch, today, timezone, yesterday]);
 
   useEffect(() => {
-    const nowMs = now.valueOf();
-
-    function notify(block, type, message) {
-      const eventKey = `${String(block._id)}:${type}`;
-      queueNotification(eventKey, message);
-    }
-
-    blocks.forEach((block) => {
-      const start = timeOnDate(today, block.startTime);
-      const end = timeOnDate(today, block.endTime);
-      if (!start || !end) {
-        return;
-      }
-
-      const startIn = start.valueOf() - nowMs;
-      const endIn = end.valueOf() - nowMs;
-      if (startIn > 0 && startIn <= fiveMinutes) {
-        notify(block, 'start-5', `Starting in 5 minutes: ${block.title}`);
-      }
-      if (startIn <= 0 && endIn > 0) {
-        notify(
-          block,
-          'start',
-          block.type === 'flexible'
-            ? `Pick your first task: ${block.title}`
-            : `Time for ${block.title}`
+    let timeoutId;
+    const run = () => {
+      void processDueNotifications();
+      clearTimeout(timeoutId);
+      const current = nowInUserTz(timezone);
+      const next = getNextNotificationAt({
+        blocks,
+        sessions: sessionData,
+        nowInUserTz: current
+      });
+      if (next !== null) {
+        timeoutId = setTimeout(
+          run,
+          Math.max(0, next - current.valueOf() + 10)
         );
       }
-      const log = logsByBlock.get(String(block._id));
-      if ((!log || log.status === 'pending') && endIn > 0 && endIn <= fiveMinutes) {
-        notify(block, 'end-5', `${block.title} ends in 5 minutes`);
-      }
-    });
-  }, [blocks, logsByBlock, now, queueNotification, today]);
+    };
+    const intervalId = setInterval(run, 30_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', run);
+    window.addEventListener('pageshow', run);
+    window.addEventListener('online', run);
+    run();
+
+    return () => {
+      clearTimeout(timeoutId);
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', run);
+      window.removeEventListener('pageshow', run);
+      window.removeEventListener('online', run);
+    };
+  }, [blocks, processDueNotifications, sessionData, today, timezone]);
 
   useEffect(() => {
-    const nextStatuses = new Map();
-    for (const session of taskSessions) {
-      const id = String(session._id);
-      if (taskStatusesRef.current.get(id) === 'active' && session.status === 'done') {
-        queueNotification(`session:${id}:task-end`, 'Pick your next task');
-      }
-      nextStatuses.set(id, session.status);
-    }
-    taskStatusesRef.current = nextStatuses;
-  }, [queueNotification, taskSessions]);
+    const refreshPermission = () => setLocalPermission(getNotificationPermission());
+    window.addEventListener('focus', refreshPermission);
+    document.addEventListener('visibilitychange', refreshPermission);
+    return () => {
+      window.removeEventListener('focus', refreshPermission);
+      document.removeEventListener('visibilitychange', refreshPermission);
+    };
+  }, []);
 
-  async function requestPermission() {
+  const requestPermission = useCallback(async () => {
     if (!('Notification' in window)) {
-      setPermission('unsupported');
-      return;
+      setLocalPermission('unsupported');
+      return 'unsupported';
     }
     primeAudio();
     try {
       const result = await window.Notification.requestPermission();
-      setPermission(result);
+      setLocalPermission(result);
+      return result;
     } catch (error) {
       console.error('Could not request notification permission', error);
-      notificationIdRef.current += 1;
-      setNotificationQueue((current) => [
-        ...current,
-        {
-          id: notificationIdRef.current,
-          message: 'Could not enable browser notifications.'
-        }
-      ]);
+      enqueueInApp('Could not enable browser notifications.');
+      return 'denied';
     }
-  }
+  }, [enqueueInApp]);
 
-  function dismissNotification() {
+  const sendTestNotification = useCallback(async () => {
+    const test = {
+      blockId: 'test',
+      type: 'test',
+      message: 'This is a Chronos test notification.'
+    };
+    await deliverNotificationBatch({
+      notifications: [test],
+      permission,
+      onInApp: deliverInApp
+    });
+  }, [deliverInApp, permission, pushActive]);
+
+  const dismissNotification = useCallback(() => {
     setNotificationQueue((current) => current.slice(1));
-  }
+  }, []);
 
   return {
     permission,
-    requestPermission,
+    supported: permission !== 'unsupported',
+    requestPermission: requestPermissionOverride || requestPermission,
+    sendTestNotification,
     currentNotification: notificationQueue[0] || null,
     dismissNotification
   };

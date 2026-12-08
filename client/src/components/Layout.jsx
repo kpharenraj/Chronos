@@ -4,6 +4,8 @@ import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import { useEffect, useState } from 'react';
 import {
   AppBar,
   BottomNavigation,
@@ -26,9 +28,14 @@ import {
 import { useTheme } from '@mui/material/styles';
 import { useDispatch, useSelector } from 'react-redux';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { logout } from '../features/auth/authSlice.js';
+import { logout, updateTimezone } from '../features/auth/authSlice.js';
 import DailyReviewDialog from './DailyReviewDialog.jsx';
+import PomodoroTimer from './PomodoroTimer.jsx';
 import useBlockNotifications from '../hooks/useBlockNotifications.js';
+import usePushNotifications from '../hooks/usePushNotifications.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import useNow from '../hooks/useNow.js';
+import { minutesNow, todayStr, toMinutes, weekdayOf } from '../utils/time.js';
 
 const drawerWidth = 256;
 const navigationItems = [
@@ -36,7 +43,8 @@ const navigationItems = [
   { label: 'Timetable', path: '/timetable', Icon: CalendarMonthOutlinedIcon },
   { label: 'Todos', path: '/todos', Icon: ChecklistOutlinedIcon },
   { label: 'Goals', path: '/goals', Icon: FlagOutlinedIcon },
-  { label: 'Reports', path: '/reports', Icon: AssessmentOutlinedIcon }
+  { label: 'Reports', path: '/reports', Icon: AssessmentOutlinedIcon },
+  { label: 'Settings', path: '/settings', Icon: SettingsOutlinedIcon }
 ];
 
 export default function Layout() {
@@ -46,12 +54,69 @@ export default function Layout() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.data);
+  const timezone = useSelector(getUserTimezone);
+  const now = useNow();
+  const { items: blocks } = useSelector((state) => state.blocks);
+  const today = todayStr(timezone, now);
+  const weekday = weekdayOf(today);
+  const currentMinutes = minutesNow(timezone, now);
+  const currentBlock = blocks.find((block) => (
+    block.daysOfWeek?.includes(weekday)
+    && toMinutes(block.startTime) <= currentMinutes
+    && currentMinutes < toMinutes(block.endTime)
+  ));
+  const showPomodoro = location.pathname === '/'
+    && currentBlock?.type !== 'flexible'
+    && currentBlock?.category === 'Study';
+  const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [showTimezoneBanner, setShowTimezoneBanner] = useState(false);
+  const [timezoneBannerError, setTimezoneBannerError] = useState('');
+  const pushNotifications = usePushNotifications();
   const {
     permission,
+    supported,
     requestPermission,
+    sendTestNotification,
     currentNotification,
     dismissNotification
-  } = useBlockNotifications();
+  } = useBlockNotifications({
+    pushActive: pushNotifications.active,
+    permissionOverride: pushNotifications.permission,
+    requestPermission: pushNotifications.requestPermission
+  });
+
+  useEffect(() => {
+    if (!deviceTimezone || deviceTimezone === timezone) {
+      setShowTimezoneBanner(false);
+      return;
+    }
+
+    const savedChoice = localStorage.getItem(`timezone-choice:${deviceTimezone}`);
+    if (savedChoice === 'keep') {
+      setShowTimezoneBanner(false);
+    } else if (savedChoice === 'switch') {
+      dispatch(updateTimezone(deviceTimezone));
+    } else {
+      setShowTimezoneBanner(true);
+    }
+  }, [deviceTimezone, dispatch, timezone]);
+
+  function handleKeepTimezone() {
+    localStorage.setItem(`timezone-choice:${deviceTimezone}`, 'keep');
+    setShowTimezoneBanner(false);
+    setTimezoneBannerError('');
+  }
+
+  async function handleSwitchTimezone() {
+    setTimezoneBannerError('');
+    try {
+      await dispatch(updateTimezone(deviceTimezone)).unwrap();
+      localStorage.setItem(`timezone-choice:${deviceTimezone}`, 'switch');
+      setShowTimezoneBanner(false);
+    } catch (error) {
+      setTimezoneBannerError(error);
+    }
+  }
 
   async function handleLogout() {
     await dispatch(logout());
@@ -176,7 +241,36 @@ export default function Layout() {
           pb: isDesktop ? 4 : 12
         }}
       >
-        <Outlet context={{ permission, requestPermission }} />
+        {showTimezoneBanner && (
+          <Alert
+            severity={timezoneBannerError ? 'error' : 'info'}
+            onClose={handleKeepTimezone}
+            action={(
+              <>
+                <Button color="inherit" size="small" onClick={handleSwitchTimezone}>
+                  Switch
+                </Button>
+                <Button color="inherit" size="small" onClick={handleKeepTimezone}>
+                  Keep
+                </Button>
+              </>
+            )}
+            sx={{ mb: 2 }}
+          >
+            {timezoneBannerError
+              ? `Could not switch timezone: ${timezoneBannerError}`
+              : `Your device is in ${deviceTimezone}. Switch Chronos to ${deviceTimezone}?`}
+          </Alert>
+        )}
+        <Outlet context={{
+          permission,
+          supported,
+          requestPermission,
+          sendTestNotification,
+          pushStatus: pushNotifications.status,
+          pushError: pushNotifications.error,
+          setPushEnabled: pushNotifications.setPushEnabled
+        }} />
       </Box>
       <Snackbar
         key={currentNotification?.id}
@@ -194,6 +288,10 @@ export default function Layout() {
         </Alert>
       </Snackbar>
       <DailyReviewDialog />
+      <PomodoroTimer
+        isStudy={showPomodoro}
+        portalTargetId="pomodoro-timer-slot"
+      />
     </Box>
   );
 }

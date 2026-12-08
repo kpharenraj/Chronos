@@ -12,6 +12,10 @@ import authenticate from '../middleware/auth.js';
 import validateRequest from '../middleware/validateRequest.js';
 
 const router = Router();
+router.use((req, res, next) => {
+  res.set('X-Server-Now', new Date().toISOString());
+  next();
+});
 const idValidator = (location, field) => location(field)
   .isMongoId()
   .withMessage(`${field} must be a valid MongoDB ObjectId`);

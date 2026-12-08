@@ -37,7 +37,7 @@ export async function register(req, res, next) {
   }
 
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, timezone } = req.body;
     const normalizedEmail = email.trim().toLowerCase();
     const existingUser = await User.findOne({ email: normalizedEmail });
 
@@ -49,7 +49,8 @@ export async function register(req, res, next) {
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      password: hashedPassword
+      password: hashedPassword,
+      ...(timezone ? { timezone } : {})
     });
 
     return res.status(201).json({
@@ -71,12 +72,17 @@ export async function login(req, res, next) {
   }
 
   try {
-    const { email, password } = req.body;
+    const { email, password, timezone } = req.body;
     const user = await User.findOne({ email: email.trim().toLowerCase() });
     const passwordMatches = user && await bcrypt.compare(password, user.password);
 
     if (!passwordMatches) {
       return res.status(401).json({ message: invalidCredentialsMessage });
+    }
+
+    if (timezone && timezone !== user.timezone) {
+      user.timezone = timezone;
+      await user.save();
     }
 
     return res.status(200).json({
@@ -90,4 +96,24 @@ export async function login(req, res, next) {
 
 export function getCurrentUser(req, res) {
   return res.status(200).json({ user: serializeUser(req.user) });
+}
+
+export async function updateTimezone(req, res, next) {
+  try {
+    req.user.timezone = req.body.timezone;
+    await req.user.save();
+    return res.status(200).json({ user: serializeUser(req.user) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updatePreferences(req, res, next) {
+  try {
+    req.user.timeFormat = req.body.timeFormat;
+    await req.user.save();
+    return res.status(200).json({ user: serializeUser(req.user) });
+  } catch (error) {
+    return next(error);
+  }
 }

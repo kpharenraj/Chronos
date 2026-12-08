@@ -81,9 +81,6 @@ export async function pauseActiveSession(session, now = new Date()) {
 
 export function serializeTaskSession(session, now = new Date()) {
   const result = session.toObject();
-  result.spentSeconds = Math.min(
-    session.plannedMinutes * 60,
-    getCurrentSpentSeconds(session, now)
-  );
+  result.serverNow = now.toISOString();
   return result;
 }

@@ -1,0 +1,8 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const webPush = require('web-push');
+
+const keys = webPush.generateVAPIDKeys();
+console.log(`VAPID_PUBLIC_KEY=${keys.publicKey}`);
+console.log(`VAPID_PRIVATE_KEY=${keys.privateKey}`);
+console.log('VAPID_SUBJECT=mailto:admin@example.com');

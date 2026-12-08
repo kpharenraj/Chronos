@@ -1,43 +1,16 @@
 import { BlockLog, Goal, TaskSession, TimeBlock, Todo } from '../models/index.js';
 import { settleTaskSession } from '../services/taskSessions.js';
+import {
+  addDays,
+  dateRange,
+  nowMinutesIn,
+  todayIn,
+  weekdayOf
+} from '../utils/dates.js';
 
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-function formatUtcDate(date) {
-  const year = String(date.getUTCFullYear()).padStart(4, '0');
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function parseUtcDate(value) {
-  if (typeof value !== 'string' || !datePattern.test(value)) {
-    return null;
-  }
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year
-    || date.getUTCMonth() !== month - 1
-    || date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  return date;
-}
-
-function shiftDate(date, offset) {
-  const shifted = new Date(date.getTime());
-  shifted.setUTCDate(shifted.getUTCDate() + offset);
-  return shifted;
-}
-
-function enumerateDates(fromDate, toDate) {
-  const dates = [];
-  for (let date = new Date(fromDate.getTime()); date <= toDate; date = shiftDate(date, 1)) {
-    dates.push(formatUtcDate(date));
-  }
-  return dates;
+function toMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
 }
 
 function aggregateLogs(startDate, endDate, userId) {
@@ -84,9 +57,9 @@ function getBlockProgress(block, date, logs, sessions) {
   return Math.min(1, completedMinutes / totalMinutes);
 }
 
-function getDailyMetrics(dates, blocks, logs, sessions, today) {
+function getDailyMetrics(dates, blocks, logs, sessions, today, nowMinutes) {
   return dates.map((date) => {
-    const weekday = parseUtcDate(date).getUTCDay();
+    const weekday = weekdayOf(date);
     const scheduledBlocks = blocks.filter((block) => block.daysOfWeek?.includes(weekday));
     let done = 0;
     let skipped = 0;
@@ -104,7 +77,10 @@ function getDailyMetrics(dates, blocks, logs, sessions, today) {
         done += 1;
       } else if (status === 'skipped') {
         skipped += 1;
-      } else if (date < today && (!status || status === 'pending')) {
+      } else if (
+        (date < today || (date === today && nowMinutes >= toMinutes(block.endTime)))
+        && (!status || status === 'pending')
+      ) {
         missed += 1;
       }
     }
@@ -115,7 +91,7 @@ function getDailyMetrics(dates, blocks, logs, sessions, today) {
   });
 }
 
-function getStreak(daily) {
+function getStreak(daily, todayFinished) {
   let best = 0;
   let run = 0;
   for (const day of daily) {
@@ -129,7 +105,7 @@ function getStreak(daily) {
 
   let current = 0;
   let index = daily.length - 1;
-  if (index >= 0 && daily[index].percent < 70) {
+  if (index >= 0 && daily[index].percent < 70 && !todayFinished) {
     index -= 1;
   }
   for (; index >= 0 && daily[index].percent >= 70; index -= 1) {
@@ -162,7 +138,7 @@ function addCategorySchedule(categories, blocks, dates) {
   }
 
   for (const date of dates) {
-    const weekday = parseUtcDate(date).getUTCDay();
+    const weekday = weekdayOf(date);
     for (const block of blocks) {
       if (!block.daysOfWeek?.includes(weekday)) continue;
       if (block.type === 'flexible') {
@@ -178,7 +154,7 @@ function addCategorySchedule(categories, blocks, dates) {
 
 function addCategoryCompletions(categories, blocks, dates, logs, sessions) {
   for (const date of dates) {
-    const weekday = parseUtcDate(date).getUTCDay();
+    const weekday = weekdayOf(date);
     for (const block of blocks) {
       if (!block.daysOfWeek?.includes(weekday)) continue;
       if (block.type !== 'flexible') {
@@ -199,26 +175,22 @@ function addCategoryCompletions(categories, blocks, dates, logs, sessions) {
 
 export async function getStats(req, res, next) {
   try {
-    const todayDate = new Date();
-    todayDate.setUTCHours(0, 0, 0, 0);
-    const today = formatUtcDate(todayDate);
-    const toDate = req.query.to ? parseUtcDate(req.query.to) : todayDate;
-    const fromDate = req.query.from
-      ? parseUtcDate(req.query.from)
-      : toDate && shiftDate(toDate, -6);
-
-    if (!fromDate || !toDate) {
-      return res.status(400).json({ message: 'from and to must be valid YYYY-MM-DD dates' });
+    const timezone = req.user.timezone;
+    const now = new Date();
+    const today = todayIn(timezone, now);
+    const nowMinutes = nowMinutesIn(timezone, now);
+    const to = req.query.to || today;
+    const from = req.query.from || addDays(to, -6);
+    let dailyDates;
+    let streakDates;
+    try {
+      dailyDates = dateRange(from, to);
+      streakDates = dateRange(addDays(today, -89), today);
+    } catch (error) {
+      return res.status(error.status || 400).json({ message: error.message });
     }
-    if (fromDate > toDate) {
-      return res.status(400).json({ message: 'from must be on or before to' });
-    }
-
-    const from = formatUtcDate(fromDate);
-    const to = formatUtcDate(toDate);
-    const streakFrom = formatUtcDate(shiftDate(todayDate, -89));
-    const streakDates = enumerateDates(parseUtcDate(streakFrom), todayDate);
-    const dailyDates = enumerateDates(fromDate, toDate);
+    const streakFrom = streakDates[0];
+    const todaysWeekday = weekdayOf(today);
     const userId = req.user._id;
     const [
       blocks,
@@ -227,7 +199,7 @@ export async function getStats(req, res, next) {
       completedTodoCount,
       achievedGoalCount
     ] = await Promise.all([
-      TimeBlock.find({ user: userId }).select('_id category daysOfWeek type tasks'),
+      TimeBlock.find({ user: userId }).select('_id category daysOfWeek endTime type tasks'),
       aggregateLogs(from, to, userId),
       aggregateLogs(streakFrom, today, userId),
       Todo.aggregate([
@@ -254,7 +226,6 @@ export async function getStats(req, res, next) {
       block: { $in: allowedBlockIds }
     });
     const sessionIndex = new Map();
-    const now = new Date();
     for (const session of taskSessions) {
       await settleTaskSession(session, now);
       sessionIndex.set(
@@ -265,13 +236,27 @@ export async function getStats(req, res, next) {
 
     const rangeLogs = indexLogs(rangeLogGroups);
     const streakLogs = indexLogs(streakLogGroups);
-    const daily = getDailyMetrics(dailyDates, blocks, rangeLogs, sessionIndex, today);
+    const daily = getDailyMetrics(
+      dailyDates,
+      blocks,
+      rangeLogs,
+      sessionIndex,
+      today,
+      nowMinutes
+    );
     const streakDaily = getDailyMetrics(
       streakDates,
       blocks,
       streakLogs,
       sessionIndex,
-      today
+      today,
+      nowMinutes
+    );
+    const todaysBlocks = blocks.filter((block) => (
+      block.daysOfWeek?.includes(todaysWeekday)
+    ));
+    const todayFinished = todaysBlocks.length > 0 && todaysBlocks.every(
+      (block) => nowMinutes >= toMinutes(block.endTime)
     );
     const categories = new Map();
     addCategorySchedule(categories, blocks, dailyDates);
@@ -284,11 +269,13 @@ export async function getStats(req, res, next) {
     }), { done: 0, skipped: 0, missed: 0 });
 
     return res.status(200).json({
+      timezone,
+      today,
       daily,
       byCategory: [...categories.values()].sort((left, right) => (
         left.category.localeCompare(right.category)
       )),
-      streak: getStreak(streakDaily),
+      streak: getStreak(streakDaily, todayFinished),
       totals: {
         ...totals,
         todosCompleted: countFromAggregation(completedTodoCount),

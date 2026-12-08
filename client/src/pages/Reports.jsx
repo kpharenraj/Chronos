@@ -1,5 +1,4 @@
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
-import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -33,6 +32,9 @@ import {
   YAxis
 } from 'recharts';
 import { fetchReviews, fetchStats } from '../features/reports/reportsSlice.js';
+import useNow from '../hooks/useNow.js';
+import { addDays, formatDate, todayStr, weekdayOf } from '../utils/time.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
 
 const chartPalette = [
   '#8b9cff',
@@ -92,7 +94,7 @@ function getDailyPercent(item) {
 }
 
 function formatDay(date, format = 'MMM D') {
-  return dayjs(date).format(format);
+  return formatDate(date, format);
 }
 
 function MetricCard({ label, value, icon }) {
@@ -148,6 +150,8 @@ function NoChartData({ children }) {
 export default function Reports() {
   const dispatch = useDispatch();
   const theme = useTheme();
+  const timezone = useSelector(getUserTimezone);
+  const now = useNow();
   const {
     data,
     heatmapData,
@@ -162,33 +166,35 @@ export default function Reports() {
   const blocks = useSelector((state) => state.blocks.items);
   const [range, setRange] = useState('week');
   const lastRangeKeyRef = useRef(null);
-  const heatmapRequestedRef = useRef(false);
-  const today = dayjs().format('YYYY-MM-DD');
+  const heatmapRequestedRef = useRef(null);
+  const today = todayStr(timezone, now);
   const rangeLength = range === 'week' ? 7 : 30;
   const to = today;
-  const from = dayjs().subtract(rangeLength - 1, 'day').format('YYYY-MM-DD');
+  const from = addDays(today, -(rangeLength - 1));
+  const heatmapFrom = addDays(today, -83);
 
   useEffect(() => {
-    const rangeKey = `${from}:${to}`;
+    const rangeKey = `${timezone}:${from}:${to}`;
     if (lastRangeKeyRef.current === rangeKey) {
       return;
     }
     lastRangeKeyRef.current = rangeKey;
     dispatch(fetchStats({ from, to }));
     dispatch(fetchReviews({ from, to }));
-  }, [dispatch, from, to]);
+  }, [dispatch, from, to, timezone]);
 
   useEffect(() => {
-    if (heatmapRequestedRef.current) {
+    const heatmapKey = `${timezone}:${today}`;
+    if (heatmapRequestedRef.current === heatmapKey) {
       return;
     }
-    heatmapRequestedRef.current = true;
+    heatmapRequestedRef.current = heatmapKey;
     dispatch(fetchStats({
-      from: dayjs().subtract(83, 'day').format('YYYY-MM-DD'),
-      to: dayjs().format('YYYY-MM-DD'),
+      from: heatmapFrom,
+      to: today,
       forHeatmap: true
     }));
-  }, [dispatch]);
+  }, [dispatch, heatmapFrom, today, timezone]);
 
   const daily = data?.daily || [];
   const totals = data?.totals || {};
@@ -249,7 +255,7 @@ export default function Reports() {
   );
   const heatmapCells = useMemo(() => {
     const days = heatmapData?.daily || [];
-    const firstWeekday = days.length > 0 ? dayjs(days[0].date).day() : 0;
+    const firstWeekday = days.length > 0 ? weekdayOf(days[0].date) : 0;
     return days.map((item, index) => ({
       ...item,
       week: Math.floor(index / 7),
@@ -269,8 +275,8 @@ export default function Reports() {
     dispatch(fetchStats({ from, to }));
     dispatch(fetchReviews({ from, to }));
     dispatch(fetchStats({
-      from: dayjs().subtract(83, 'day').format('YYYY-MM-DD'),
-      to: dayjs().format('YYYY-MM-DD'),
+      from: heatmapFrom,
+      to: today,
       forHeatmap: true
     }));
   }

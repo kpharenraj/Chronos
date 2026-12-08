@@ -1,15 +1,30 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import api from '../../api/axios.js';
+import { observeServerTime } from '../../utils/serverClock.js';
 
 function getErrorMessage(error) {
   return error.response?.data?.message || error.message || 'Request failed';
+}
+
+function observeSessionResponse(data, startedAt, headerTimestamp) {
+  const session = Array.isArray(data) ? data.find((item) => item.serverNow) : data;
+  const timestamp = session?.serverNow || headerTimestamp;
+  if (timestamp) {
+    observeServerTime(timestamp, performance.now() - startedAt);
+  }
 }
 
 export const fetchSessions = createAsyncThunk(
   'sessions/fetchSessions',
   async (params, { rejectWithValue }) => {
     try {
+      const startedAt = performance.now();
       const response = await api.get('/sessions', { params });
+      observeSessionResponse(
+        response.data,
+        startedAt,
+        response.headers?.['x-server-now']
+      );
       return response.data;
     } catch (error) {
       return rejectWithValue(getErrorMessage(error));
@@ -21,7 +36,13 @@ export const startSession = createAsyncThunk(
   'sessions/startSession',
   async (data, { rejectWithValue }) => {
     try {
+      const startedAt = performance.now();
       const response = await api.post('/sessions/start', data);
+      observeSessionResponse(
+        response.data,
+        startedAt,
+        response.headers?.['x-server-now']
+      );
       return response.data;
     } catch (error) {
       return rejectWithValue(getErrorMessage(error));
@@ -32,7 +53,13 @@ export const startSession = createAsyncThunk(
 function createSessionAction(action, path, getBody = () => ({})) {
   return createAsyncThunk(`sessions/${action}`, async (argument, { rejectWithValue }) => {
     try {
+      const startedAt = performance.now();
       const response = await api.post(`/sessions/${argument.id}/${path}`, getBody(argument));
+      observeSessionResponse(
+        response.data,
+        startedAt,
+        response.headers?.['x-server-now']
+      );
       return response.data;
     } catch (error) {
       return rejectWithValue(getErrorMessage(error));

@@ -47,6 +47,30 @@ export const fetchMe = createAsyncThunk(
   }
 );
 
+export const updateTimezone = createAsyncThunk(
+  'auth/updateTimezone',
+  async (timezone, { rejectWithValue }) => {
+    try {
+      const response = await api.patch('/auth/timezone', { timezone });
+      return response.data.user;
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  }
+);
+
+export const updatePreferences = createAsyncThunk(
+  'auth/updatePreferences',
+  async (preferences, { rejectWithValue }) => {
+    try {
+      const response = await api.patch('/auth/preferences', preferences);
+      return response.data.user;
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  }
+);
+
 export const logout = createAsyncThunk('auth/logout', async () => {
   localStorage.removeItem('token');
 });
@@ -54,7 +78,11 @@ export const logout = createAsyncThunk('auth/logout', async () => {
 const initialState = {
   data: null,
   loading: false,
-  error: null
+  error: null,
+  timezoneSaving: false,
+  timezoneError: null,
+  preferencesSaving: false,
+  preferencesError: null
 };
 
 const authSlice = createSlice({
@@ -99,6 +127,30 @@ const authSlice = createSlice({
         state.loading = false;
         state.data = null;
         state.error = null;
+      })
+      .addCase(updateTimezone.pending, (state) => {
+        state.timezoneSaving = true;
+        state.timezoneError = null;
+      })
+      .addCase(updateTimezone.fulfilled, (state, action) => {
+        state.timezoneSaving = false;
+        state.data = action.payload;
+      })
+      .addCase(updateTimezone.rejected, (state, action) => {
+        state.timezoneSaving = false;
+        state.timezoneError = action.payload || action.error.message;
+      })
+      .addCase(updatePreferences.pending, (state) => {
+        state.preferencesSaving = true;
+        state.preferencesError = null;
+      })
+      .addCase(updatePreferences.fulfilled, (state, action) => {
+        state.preferencesSaving = false;
+        state.data = action.payload;
+      })
+      .addCase(updatePreferences.rejected, (state, action) => {
+        state.preferencesSaving = false;
+        state.preferencesError = action.payload || action.error.message;
       });
   }
 });

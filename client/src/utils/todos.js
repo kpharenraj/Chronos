@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { DEFAULT_TIMEZONE, formatDate, todayStr } from './time.js';
 
 const priorityOrder = { high: 0, medium: 1, low: 2 };
 
@@ -9,8 +10,8 @@ export function getTodoDate(value) {
 
   const datePart = typeof value === 'string'
     ? value.slice(0, 10)
-    : dayjs(value).format('YYYY-MM-DD');
-  const date = dayjs(datePart);
+    : formatDate(value, 'YYYY-MM-DD');
+  const date = dayjs.utc(datePart);
   return date.isValid() ? date.format('YYYY-MM-DD') : null;
 }
 
@@ -36,12 +37,12 @@ export function sortTodos(todos, sortBy = 'priority') {
   });
 }
 
-export function isTodoOverdue(todo, today = dayjs().format('YYYY-MM-DD')) {
+export function isTodoOverdue(todo, today = todayStr(DEFAULT_TIMEZONE)) {
   const dueDate = getTodoDate(todo.dueDate);
-  return Boolean(!todo.done && dueDate && dayjs(dueDate).isBefore(dayjs(today), 'day'));
+  return Boolean(!todo.done && dueDate && dueDate < today);
 }
 
 export function formatTodoDate(value) {
   const date = getTodoDate(value);
-  return date ? dayjs(date).format('D MMM YYYY') : '';
+  return date ? dayjs.utc(date).format('D MMM YYYY') : '';
 }

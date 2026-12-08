@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_TIMEZONE, isValidTimezone } from '../utils/dates.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -10,7 +11,16 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true
     },
-    password: { type: String, required: true, minlength: 6 }
+    password: { type: String, required: true, minlength: 6 },
+    timezone: {
+      type: String,
+      default: DEFAULT_TIMEZONE,
+      validate: {
+        validator: isValidTimezone,
+        message: 'timezone must be a valid IANA timezone'
+      }
+    },
+    timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' }
   },
   { timestamps: true }
 );

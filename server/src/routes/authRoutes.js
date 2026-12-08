@@ -1,7 +1,15 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { getCurrentUser, login, register } from '../controllers/authController.js';
+import {
+  getCurrentUser,
+  login,
+  register,
+  updatePreferences,
+  updateTimezone
+} from '../controllers/authController.js';
 import authenticate from '../middleware/auth.js';
+import validateRequest from '../middleware/validateRequest.js';
+import { isValidTimezone } from '../utils/dates.js';
 
 const router = Router();
 
@@ -20,6 +28,17 @@ const passwordValidator = () => body('password')
   .isLength({ min: 6 })
   .withMessage('Password must be at least 6 characters');
 
+const timezoneValidator = (optional = false) => {
+  const validator = body('timezone');
+  if (optional) validator.optional();
+  return validator
+    .isString()
+    .withMessage('timezone must be a valid IANA timezone')
+    .bail()
+    .custom(isValidTimezone)
+    .withMessage('timezone must be a valid IANA timezone');
+};
+
 router.post(
   '/register',
   [
@@ -31,12 +50,34 @@ router.post(
       .notEmpty()
       .withMessage('Name is required'),
     emailValidator(),
-    passwordValidator()
+    passwordValidator(),
+    timezoneValidator(true)
   ],
   register
 );
 
-router.post('/login', [emailValidator(), passwordValidator()], login);
+router.post('/login', [
+  emailValidator(),
+  passwordValidator(),
+  timezoneValidator(true)
+], login);
 router.get('/me', authenticate, getCurrentUser);
+router.patch(
+  '/timezone',
+  authenticate,
+  [timezoneValidator(), validateRequest],
+  updateTimezone
+);
+router.patch(
+  '/preferences',
+  authenticate,
+  [
+    body('timeFormat')
+      .isIn(['12h', '24h'])
+      .withMessage('timeFormat must be 12h or 24h'),
+    validateRequest
+  ],
+  updatePreferences
+);
 
 export default router;

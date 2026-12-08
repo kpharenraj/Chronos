@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -8,6 +8,7 @@ import { migrateFlexibleBlocks } from '../scripts/migrate-flexible-blocks.js';
 import {
   BlockLog,
   Goal,
+  PomodoroSession,
   TaskSession,
   TimeBlock,
   Todo,
@@ -77,7 +78,8 @@ beforeAll(async () => {
     User.syncIndexes(),
     TimeBlock.syncIndexes(),
     BlockLog.syncIndexes(),
-    TaskSession.syncIndexes()
+    TaskSession.syncIndexes(),
+    PomodoroSession.syncIndexes()
   ]);
 }, 300_000);
 
@@ -93,12 +95,17 @@ beforeEach(async () => {
     TimeBlock.deleteMany({}),
     Todo.deleteMany({}),
     Goal.deleteMany({}),
+    PomodoroSession.deleteMany({}),
     User.deleteMany({})
   ]);
   user = await createUser('First');
   otherUser = await createUser('Second');
   token = jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET);
   otherToken = jwt.sign({ sub: otherUser._id.toString() }, process.env.JWT_SECRET);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('flexible block validation', () => {
@@ -197,6 +204,7 @@ describe('task sessions', () => {
     const block = await createFlexibleBlock();
     const started = await startTask(block);
     expect(started.status).toBe(201);
+    expect(typeof started.body.serverNow).toBe('string');
     expect(started.body.status).toBe('active');
 
     const paused = await request(app)
@@ -293,10 +301,29 @@ describe('task sessions', () => {
     const listed = await request(app).get('/api/sessions')
       .set(auth())
       .query({ from: currentDate(), to: currentDate() });
+    expect(listed.headers['x-server-now']).toBeTruthy();
+    expect(typeof listed.body[0].serverNow).toBe('string');
     const autoDone = listed.body.find((session) => session._id === again.body._id);
     expect(autoDone.status).toBe('done');
     expect(autoDone.spentSeconds).toBe(600);
     expect(new Date(autoDone.endedAt).getTime()).toBe(oldResume.getTime() + 600_000);
+  });
+
+  it('returns saved spent seconds with serverNow for active countdowns', async () => {
+    const block = await createFlexibleBlock();
+    const started = await startTask(block);
+    const resumedAt = new Date(Date.now() - 15_000);
+    await TaskSession.updateOne(
+      { _id: started.body._id },
+      { $set: { spentSeconds: 30, lastResumedAt: resumedAt } }
+    );
+    const listed = await request(app).get('/api/sessions')
+      .set(auth())
+      .query({ from: currentDate(), to: currentDate() });
+    const active = listed.body.find((session) => session._id === started.body._id);
+    expect(active.spentSeconds).toBe(30);
+    expect(new Date(active.lastResumedAt).getTime()).toBe(resumedAt.getTime());
+    expect(typeof active.serverNow).toBe('string');
   });
 
   it('returns 404 for another user\'s block or session and marks a block done after every task', async () => {
@@ -484,6 +511,58 @@ describe('registration', () => {
     });
     expect(response.status).toBe(201);
     expect(Object.keys(response.body).sort()).toEqual(['token', 'user']);
+    expect(response.body.user.timeFormat).toBe('12h');
     expect(await TimeBlock.countDocuments({ user: response.body.user._id })).toBe(0);
+  });
+});
+
+describe('Pomodoro persistence', () => {
+  it('upserts idempotently and keeps session counts scoped to the user', async () => {
+    const endedAt = new Date(Date.now() - 10_000);
+    const payload = {
+      cycleId: 'focus-cycle-1',
+      startedAt: new Date(endedAt.getTime() - 25 * 60_000).toISOString(),
+      endedAt: endedAt.toISOString(),
+      minutes: 25
+    };
+    const first = await request(app).post('/api/pomodoro').set(auth()).send(payload);
+    const repeated = await request(app).post('/api/pomodoro').set(auth()).send(payload);
+    expect(first.status).toBe(200);
+    expect(repeated.status).toBe(200);
+    expect(await PomodoroSession.countDocuments({ user: user._id })).toBe(1);
+
+    const otherOwner = await request(app).post('/api/pomodoro')
+      .set(auth(otherToken))
+      .send({ ...payload, cycleId: 'other-user-cycle' });
+    expect(otherOwner.status).toBe(200);
+    const counts = await request(app).get('/api/pomodoro')
+      .set(auth())
+      .query({ from: first.body.session.date, to: first.body.session.date });
+    expect(counts.body.counts).toEqual([{ date: first.body.session.date, count: 1 }]);
+  });
+
+  it('rejects future end times and assigns the completion date in the user timezone', async () => {
+    const future = await request(app).post('/api/pomodoro')
+      .set(auth())
+      .send({
+        cycleId: 'future-cycle',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date(Date.now() + 120_000).toISOString(),
+        minutes: 25
+      });
+    expect(future.status).toBe(400);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T18:30:05.000Z'));
+    const midnightIst = await request(app).post('/api/pomodoro')
+      .set(auth())
+      .send({
+        cycleId: 'ist-midnight',
+        startedAt: '2026-12-08T18:04:59.000Z',
+        endedAt: '2026-12-08T18:29:59.000Z',
+        minutes: 25
+      });
+    expect(midnightIst.status).toBe(200);
+    expect(midnightIst.body.session.date).toBe('2026-12-08');
   });
 });

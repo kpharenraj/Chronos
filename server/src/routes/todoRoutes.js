@@ -8,13 +8,17 @@ import {
 } from '../controllers/todoController.js';
 import authenticate from '../middleware/auth.js';
 import validateRequest from '../middleware/validateRequest.js';
+import { isValidDateStr } from '../utils/dates.js';
 
 const router = Router();
 const idValidator = param('id').isMongoId().withMessage('id must be a valid MongoDB ObjectId');
 const dueDateValidator = () => body('dueDate')
   .optional({ nullable: true })
-  .isISO8601({ strict: true })
-  .withMessage('dueDate must be a valid date');
+  .isString()
+  .withMessage('dueDate must be a YYYY-MM-DD date')
+  .bail()
+  .custom(isValidDateStr)
+  .withMessage('dueDate must be a valid YYYY-MM-DD date');
 
 router.use(authenticate);
 

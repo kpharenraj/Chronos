@@ -2,7 +2,6 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import DoneOutlinedIcon from '@mui/icons-material/DoneOutlined';
 import SkipNextOutlinedIcon from '@mui/icons-material/SkipNextOutlined';
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined';
-import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useOutletContext } from 'react-router-dom';
@@ -39,11 +38,20 @@ import {
   clearMutationError,
   setLog
 } from '../features/logs/logsSlice.js';
-import PomodoroTimer from '../components/PomodoroTimer.jsx';
 import TaskPickerDialog from '../components/TaskPickerDialog.jsx';
 import TemplateChooser from '../components/TemplateChooser.jsx';
 import useNow from '../hooks/useNow.js';
-import { formatDuration, getBlockState, toMinutes } from '../utils/time.js';
+import {
+  formatDuration,
+  getBlockState,
+  minutesNow,
+  todayStr,
+  toMinutes,
+  weekdayOf
+} from '../utils/time.js';
+import { getUserTimezone } from '../utils/userTimezone.js';
+import useTimeFormat from '../hooks/useTimeFormat.js';
+import { formatRange } from '../utils/timeFormat.js';
 import { isGoalComplete, sortGoals } from '../utils/goals.js';
 import { formatTodoDate, sortTodos } from '../utils/todos.js';
 import { getDailyQuote } from '../utils/quotes.js';
@@ -58,6 +66,7 @@ import {
   startSession
 } from '../features/sessions/sessionsSlice.js';
 import { getSessionRemainingSeconds } from '../features/sessions/sessionUtils.js';
+import useServerNow from '../hooks/useServerNow.js';
 
 function getTaskSession(blockId, taskId, sessions, date) {
   return sessions.find((session) => (
@@ -165,6 +174,8 @@ function LoadingView() {
 export default function Today() {
   const dispatch = useDispatch();
   const { permission, requestPermission } = useOutletContext();
+  const timezone = useSelector(getUserTimezone);
+  const timeFormat = useTimeFormat();
   const now = useNow();
   const { items: allBlocks, loading: blocksLoading, error: blocksError } = useSelector(
     (state) => state.blocks
@@ -196,14 +207,14 @@ export default function Today() {
     mutationError: goalMutationError,
     pendingById: pendingGoalById
   } = useSelector((state) => state.goals);
-  const [timerNowMs, setTimerNowMs] = useState(() => Date.now());
+  const timerNowMs = useServerNow(250);
   const [suppressPicker, setSuppressPicker] = useState(false);
   const [skipTarget, setSkipTarget] = useState(null);
   const [skipReason, setSkipReason] = useState('');
   const completionRequestedRef = useRef(null);
-  const today = now.format('YYYY-MM-DD');
-  const weekday = now.day();
-  const currentMinutes = now.hour() * 60 + now.minute() + now.second() / 60;
+  const today = todayStr(timezone, now);
+  const weekday = weekdayOf(today);
+  const currentMinutes = minutesNow(timezone, now);
   const blocks = useMemo(
     () => allBlocks
       .filter((block) => block.daysOfWeek?.includes(weekday))
@@ -238,20 +249,15 @@ export default function Today() {
   useEffect(() => {
     dispatch(fetchTodos());
     dispatch(fetchGoals());
-  }, [dispatch]);
+  }, [dispatch, timezone]);
 
   useEffect(() => {
     dispatch(fetchSessions({ from: today, to: today }));
-  }, [dispatch, today]);
+  }, [dispatch, today, timezone]);
 
   useEffect(() => {
     setSuppressPicker(false);
   }, [currentBlock?._id, today]);
-
-  useEffect(() => {
-    const intervalId = setInterval(() => setTimerNowMs(Date.now()), 1000);
-    return () => clearInterval(intervalId);
-  }, []);
 
   const todaySessions = sessions.filter((session) => session.date === today);
   const currentBlockSessions = currentBlock
@@ -276,11 +282,11 @@ export default function Today() {
     && !sessionsLoading
   );
   const remainingSeconds = displaySession
-    ? getSessionRemainingSeconds(displaySession, dayjs(timerNowMs))
+    ? getSessionRemainingSeconds(displaySession, timerNowMs)
     : 0;
 
   useEffect(() => {
-    if (!activeSession || remainingSeconds > 0
+    if (!activeSession || remainingSeconds === null || remainingSeconds > 0
       || completionRequestedRef.current === activeSession._id) {
       return;
     }
@@ -401,22 +407,29 @@ export default function Today() {
               {now.format('dddd, D MMMM YYYY')}
             </Typography>
             <Typography variant="h6" color="text.secondary" aria-live="polite">
-              {now.format('h:mm:ss A')}
+              {now.format(timeFormat === '12h' ? 'h:mm:ss A' : 'HH:mm:ss')}
             </Typography>
           </Box>
           {permission === 'default' && (
-            <Button variant="outlined" onClick={requestPermission}>
-              Enable notifications
-            </Button>
+            <Stack spacing={0.5} alignItems={{ xs: 'flex-start', sm: 'flex-end' }}>
+              <Typography variant="caption" color="text.secondary">
+                Allow notifications for block reminders.
+              </Typography>
+              <Button variant="outlined" onClick={requestPermission}>
+                Enable notifications
+              </Button>
+            </Stack>
           )}
           {permission === 'denied' && (
-            <Typography variant="caption" color="text.secondary">
-              Notifications are blocked in your browser settings.
-            </Typography>
+            <Alert severity="warning" sx={{ maxWidth: 360 }}>
+              Notifications are blocked. Open this site&apos;s browser settings and
+              allow notifications. Chronos cannot prompt again.
+            </Alert>
           )}
           {permission === 'unsupported' && (
-            <Typography variant="caption" color="text.secondary">
-              Browser notifications are not supported here.
+            <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 300 }}>
+              Browser notifications are unavailable; in-app alerts and sounds are
+              still active.
             </Typography>
           )}
         </Stack>
@@ -453,7 +466,7 @@ export default function Today() {
                       <Chip label={currentBlock.category || 'Uncategorized'} size="small" />
                     </Stack>
                     <Typography color="text.secondary">
-                      {currentBlock.startTime}–{currentBlock.endTime}
+                      {formatRange(currentBlock.startTime, currentBlock.endTime, timeFormat)}
                     </Typography>
                     <Typography>
                       {formatDuration(Math.ceil(toMinutes(currentBlock.endTime) - currentMinutes))} left
@@ -483,7 +496,7 @@ export default function Today() {
                       <Chip label={nextBlock.category || 'Uncategorized'} size="small" />
                     </Stack>
                     <Typography color="text.secondary">
-                      {nextBlock.startTime}–{nextBlock.endTime}
+                      {formatRange(nextBlock.startTime, nextBlock.endTime, timeFormat)}
                     </Typography>
                     <Typography>
                       starts in {formatDuration(Math.ceil(toMinutes(nextBlock.startTime) - currentMinutes))}
@@ -595,14 +608,16 @@ export default function Today() {
                     aria-label="Task time remaining"
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {formatTaskClock(remainingSeconds)}
+                    {remainingSeconds === null
+                      ? <Skeleton width={180} aria-label="Loading task timer" />
+                      : formatTaskClock(remainingSeconds)}
                   </Typography>
                   <LinearProgress
                     variant="determinate"
                     sx={{ width: '100%', maxWidth: 420 }}
                     value={Math.min(100, Math.max(
                       0,
-                      ((displaySession.plannedMinutes * 60 - remainingSeconds)
+                      ((displaySession.plannedMinutes * 60 - (remainingSeconds ?? 0))
                         / (displaySession.plannedMinutes * 60)) * 100
                     ))}
                   />
@@ -637,9 +652,7 @@ export default function Today() {
             </Card>
           )}
 
-          {currentBlock?.type !== 'flexible' && currentBlock?.category === 'Study' && (
-            <PomodoroTimer isStudy />
-          )}
+          <Box id="pomodoro-timer-slot" />
 
           <Box>
             <Typography variant="h5" component="h2" fontWeight={650} sx={{ mb: 2 }}>
@@ -705,7 +718,7 @@ export default function Today() {
                             color="text.secondary"
                             sx={{ minWidth: 105, fontVariantNumeric: 'tabular-nums' }}
                           >
-                            {block.startTime}–{block.endTime}
+                            {formatRange(block.startTime, block.endTime, timeFormat)}
                           </Typography>
                           <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Stack
@@ -927,7 +940,7 @@ export default function Today() {
               <CardContent>
                 <Typography variant="h6">Quote</Typography>
                 <Typography color="text.secondary" sx={{ mt: 1 }}>
-                  {getDailyQuote(now)}
+                  {getDailyQuote(today)}
                 </Typography>
               </CardContent>
             </Card>

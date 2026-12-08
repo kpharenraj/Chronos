@@ -13,7 +13,7 @@ const goalSchema = new mongoose.Schema(
     target: { type: Number, required: true, min: 1 },
     progress: { type: Number, default: 0 },
     unit: { type: String },
-    deadline: { type: Date }
+    deadline: { type: String }
   },
   { timestamps: true }
 );

@@ -68,7 +68,8 @@ export default function RegisterPage() {
       await dispatch(register({
         name: fields.name.trim(),
         email: fields.email,
-        password: fields.password
+        password: fields.password,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'
       })).unwrap();
       navigate('/', { replace: true });
     } catch {
